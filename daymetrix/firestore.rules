@@ -10,6 +10,9 @@ service cloud.firestore {
     }
     function owner(uid) { return allowed() && request.auth.uid == uid; }
 
+    // Public brand images (crew avatars): anyone may read, only Travis may write.
+    match /brandAssets/{id} { allow read: if true; allow write: if allowed(); }
+
     // Public early-access waitlist: anyone may add one well-formed entry; only Travis can read.
     match /waitlist/{id} {
       allow read: if allowed();
