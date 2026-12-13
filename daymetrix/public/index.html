@@ -22,7 +22,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .top{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px 4px}
 .circle{width:52px;height:52px;border-radius:50%;background:#2a2a2a;display:flex;align-items:center;justify-content:center;font-weight:600;color:#cfcfcf}
 .lead{text-align:center;cursor:pointer;position:relative}
-.lead .blob{width:112px;height:112px;margin:0 auto}
+.lead .blob{width:112px;height:112px;margin:0 auto}.lead .av{justify-content:center}
 .lead .name{margin-top:8px;font-size:15px}
 .lead .dot{position:absolute;top:4px;right:calc(50% - 60px)}
 .brainline{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 2px;cursor:pointer}
@@ -84,11 +84,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .gbtn{background:#fff;color:#111;border-radius:12px;padding:13px 22px;font-weight:600}
 .empty{color:var(--muted);text-align:center;padding:30px 10px}
 </style>
+<script src="/avatars.js"></script>
+<script>document.write('<style>'+DM_AVATAR_CSS+'.av{flex:none;display:flex}</style>')</script>
 </head>
 <body>
 <div class="app">
   <div id="login" class="login hidden">
-    <div class="blob" style="background:#7c5cff"><i></i><i></i></div>
+    <div class="av" style="display:flex;justify-content:center"><script>document.write(dmAvatar('life-ceo',{size:140,badge:false}))</script></div>
     <h1>DayMetrix</h1>
     <p>Your AI Crew, run by your Life CEO.</p>
     <button class="gbtn" id="signin">Sign in with Google</button>
@@ -137,7 +139,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const auth = firebase.auth(), db = firebase.firestore();
 let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0;
 
-function face(color, size) { return `<div class="blob" style="background:${esc(color || '#888')}${size ? `;width:${size}px;height:${Math.round(size * .93)}px` : ''}"><i></i><i></i></div>`; }
+function face(a, size) { return `<div class="av">${dmAvatar(a.id, { size: size || 56, typing: !!a.typing })}</div>`; }
 function when(ts) {
   if (!ts || !ts.toDate) return '';
   const d = ts.toDate(), now = new Date(), day = 864e5;
@@ -175,14 +177,14 @@ auth.onAuthStateChanged((u) => {
 function renderHome() {
   const q = $('search').value.trim().toLowerCase();
   const lead = agents.find((a) => a.lead) || agents[0];
-  $('leadBox').innerHTML = lead ? `${face(lead.color)}<div class="name">${esc(lead.name)}</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
+  $('leadBox').innerHTML = lead ? `${face(lead, 112)}<div class="name">${esc(lead.name)}</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
   $('leadBox').onclick = () => lead && openThread(lead.id);
   const rest = agents.filter((a) => a !== lead && !a.hidden && (!q || (a.name + ' ' + (a.lastText || '')).toLowerCase().includes(q)));
   rest.sort((a, b) => ((b.lastAt && b.lastAt.toMillis()) || 0) - ((a.lastAt && a.lastAt.toMillis()) || 0) || (a.order || 0) - (b.order || 0));
   if (!agents.length) { $('list').innerHTML = '<div class="empty">No agents yet. Your Crew is being set up.</div>'; return; }
   $('list').innerHTML = rest.map((a) => `
     <div class="row" data-id="${esc(a.id)}">
-      ${face(a.color)}
+      ${face(a, 58)}
       <div class="meta">
         <div class="l1"><span class="nm">${esc(a.name)}</span><span class="tm">${when(a.lastAt)}</span></div>
         <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${a.typing ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
@@ -196,7 +198,7 @@ function openThread(id) {
   const a = agents.find((x) => x.id === id); if (!a) return;
   openId = id;
   $('thread').classList.remove('hidden');
-  $('tBlob').innerHTML = face(a.color, 40);
+  $('tBlob').innerHTML = face(a, 42);
   $('tName').textContent = a.name;
   $('tSub').textContent = (a.private ? '🔒 Private · ' : '') + (a.lane || '');
   db.doc(`users/${uid}/agents/${id}`).update({ unread: 0, handoff: false }).catch(() => {});
