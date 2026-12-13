@@ -8,13 +8,14 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions');
 const admin = require('firebase-admin');
+const { GOOGLE_TOOLS, googleToolsFor } = require('./google');
 admin.initializeApp();
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
-const MAX_TOOL_ROUNDS = 4;
+const MAX_TOOL_ROUNDS = 8;
 
 const PLATFORM_RULES = `You are one agent on Travis Durbin's DayMetrix Crew: a team of AI agents, each owning one lane of his life and business. Travis is usually on his phone, so keep replies short, plain and easy to read.
 
@@ -188,10 +189,12 @@ async function generateReply(uid, aid, { routine }) {
       }
       const approvals = apprSnap.docs.map((d) => `- ${d.data().agentName}: ${d.data().action}`).join('\n');
 
+      const gTools = googleToolsFor(aid, agent);
       const system = `${PLATFORM_RULES}
 
 Now: ${todayCT()} (Central time).
-Not connected yet (say so plainly if a task needs them): Travis's email, calendar, bank accounts and JobsMetrix. You CAN search the web for current facts.
+Connected: ${gTools.length ? 'Google tools you have: ' + gTools.join(', ') + ' (travis@jtxdgroup.com Gmail and his calendars). You can never send email; drafts only.' : 'no email or calendar tools in your lane.'}
+Not connected yet (say so plainly if a task needs them): bank accounts and JobsMetrix. You CAN search the web for current facts.
 
 ## Your role: ${agent.name}
 ${agent.instructions || ''}
@@ -231,7 +234,7 @@ ${approvals || '(none)'}${crew}${attached}`;
       let finalText = '';
       const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-        const resp = await callClaude(apiKey, { model, max_tokens: 2500, system, tools: [...TOOLS, WEB_SEARCH], messages: convo });
+        const resp = await callClaude(apiKey, { model, max_tokens: 2500, system, tools: [...TOOLS, ...gTools.map((n) => GOOGLE_TOOLS[n].def), WEB_SEARCH], messages: convo });
         usage.input_tokens += (resp.usage && resp.usage.input_tokens) || 0;
         usage.output_tokens += (resp.usage && resp.usage.output_tokens) || 0;
         usage.searches += (resp.usage && resp.usage.server_tool_use && resp.usage.server_tool_use.web_search_requests) || 0;
@@ -297,6 +300,17 @@ async function runTool(uid, aid, agent, use) {
     await target.ref.update({ lastText: `↔ From ${agent.name}: ${note.slice(0, 120)}`, lastAt: FieldValue.serverTimestamp(), unread: FieldValue.increment(1), handoff: true });
     await audit(uid, { agent: aid, type: 'handoff', to, text: note.slice(0, 300) });
     return `Handed to ${target.data().name}.`;
+  }
+  if (GOOGLE_TOOLS[use.name]) {
+    if (!googleToolsFor(aid, agent).includes(use.name)) return 'That tool is not in your lane.';
+    try {
+      const out = await GOOGLE_TOOLS[use.name].run(input);
+      if (use.name === 'gmail_archive_junk' || use.name === 'gmail_draft') await audit(uid, { agent: aid, type: use.name, detail: JSON.stringify(input).slice(0, 500) });
+      return out;
+    } catch (e) {
+      logger.error('google tool failed', use.name, e.message);
+      return `Google ${use.name} failed: ${e.message}. Tell Travis plainly if this blocks the task.`;
+    }
   }
   if (use.name === 'read_library') {
     const id = String(input.doc_id || '').replace(/[^a-z0-9-]/gi, '');
