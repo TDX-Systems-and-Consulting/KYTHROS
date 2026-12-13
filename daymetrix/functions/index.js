@@ -40,6 +40,11 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { to_agent_id: { type: 'string' }, note: { type: 'string' } }, required: ['to_agent_id', 'note'] },
   },
   {
+    name: 'read_library',
+    description: 'Read a reference document from Travis\'s library (plans, playbooks, scripts). Use the doc id shown in the Library list.',
+    input_schema: { type: 'object', properties: { doc_id: { type: 'string' } }, required: ['doc_id'] },
+  },
+  {
     name: 'request_approval',
     description: 'Create an approval card for anything that would send, post, pay, move money, sign, submit or delete. Nothing happens unless Travis approves.',
     input_schema: { type: 'object', properties: { action: { type: 'string', description: 'Short title, e.g. "Send email to Bill Hopkins"' }, details: { type: 'string', description: 'Exactly what would happen, including full draft text' } }, required: ['action', 'details'] },
@@ -142,13 +147,28 @@ async function generateReply(uid, aid, { routine }) {
     await agentRef.update({ typing: true });
 
     try {
-      const [brainSnap, noteSnap, histSnap, rosterSnap, apprSnap] = await Promise.all([
+      const [brainSnap, noteSnap, histSnap, rosterSnap, apprSnap, libSnap] = await Promise.all([
         db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(200).get(),
         db.collection(`users/${uid}/notebooks/${aid}/notes`).orderBy('at', 'desc').limit(150).get(),
         db.collection(`users/${uid}/agents/${aid}/messages`).orderBy('at', 'desc').limit(40).get(),
         db.collection(`users/${uid}/agents`).get(),
         db.collection(`users/${uid}/approvals`).where('status', '==', 'pending').get(),
+        db.collection(`users/${uid}/library`).where('listed', '==', true).get(),
       ]);
+      const library = libSnap.docs.filter((d) => !d.data().agents || d.data().agents.includes(aid))
+        .map((d) => `- ${d.id}: ${d.data().title || d.id}`).join('\n');
+      // A routine can attach today's page of a daily playbook (library doc "<name>-YYYY-MM-DD") plus its scripts.
+      let attached = '';
+      if (routine && routine.library) {
+        const p = chicagoParts(Date.now());
+        const day = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+        const [pg, sc] = await Promise.all([
+          db.doc(`users/${uid}/library/${routine.library}-${day}`).get(),
+          db.doc(`users/${uid}/library/${routine.library}-scripts`).get(),
+        ]);
+        attached = `\n\n## Today's playbook page (${day})\n${pg.exists ? pg.data().text : '(no page for today)'}` +
+          (sc.exists ? `\n\n## Playbook scripts and appendices (copy script text from here exactly)\n${sc.data().text}` : '');
+      }
       const brain = brainSnap.docs.map((d) => `- ${d.data().text}`).reverse().join('\n') || '(empty)';
       const notebook = noteSnap.docs.map((d) => `- ${d.data().text}`).reverse().join('\n') || '(empty)';
       const roster = rosterSnap.docs.filter((d) => d.id !== aid && !d.data().archived)
@@ -185,8 +205,11 @@ ${brain}
 ## Your lane notebook
 ${notebook}
 
+## Library (use read_library to open one)
+${library || '(empty)'}
+
 ## Approval cards waiting on Travis
-${approvals || '(none)'}${crew}`;
+${approvals || '(none)'}${crew}${attached}`;
 
       const history = histSnap.docs.map((d) => d.data()).reverse();
       const messages = [];
@@ -274,6 +297,14 @@ async function runTool(uid, aid, agent, use) {
     await target.ref.update({ lastText: `↔ From ${agent.name}: ${note.slice(0, 120)}`, lastAt: FieldValue.serverTimestamp(), unread: FieldValue.increment(1), handoff: true });
     await audit(uid, { agent: aid, type: 'handoff', to, text: note.slice(0, 300) });
     return `Handed to ${target.data().name}.`;
+  }
+  if (use.name === 'read_library') {
+    const id = String(input.doc_id || '').replace(/[^a-z0-9-]/gi, '');
+    const d = id && await db.doc(`users/${uid}/library/${id}`).get();
+    if (!d || !d.exists) return 'No such library doc.';
+    const v = d.data();
+    if (v.agents && !v.agents.includes(aid)) return 'That doc is not in your lane.';
+    return String(v.text || '').slice(0, 60000);
   }
   if (use.name === 'request_approval') {
     const ref = await db.collection(`users/${uid}/approvals`).add({ agent: aid, agentName: agent.name, action: String(input.action || '').slice(0, 200), details: String(input.details || '').slice(0, 8000), status: 'pending', at: FieldValue.serverTimestamp() });
