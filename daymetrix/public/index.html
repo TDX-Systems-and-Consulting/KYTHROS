@@ -128,6 +128,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <script src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
 <script src="/__/firebase/10.14.1/firebase-auth-compat.js"></script>
 <script src="/__/firebase/10.14.1/firebase-firestore-compat.js"></script>
+<script src="/__/firebase/10.14.1/firebase-messaging-compat.js"></script>
+<script src="/config.js"></script>
 <script src="/__/firebase/init.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -202,6 +204,7 @@ function openThread(id) {
   let typing = false, list = [];
   const draw = () => {
     $('msgs').innerHTML = (list.length ? '' : `<div class="empty">Say hi to ${esc(a.name)}.</div>`) + list.map((m) =>
+      m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
         : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>`).join('')
@@ -242,11 +245,68 @@ async function showBrain() {
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); }));
 }
 $('brainBtn').onclick = showBrain; $('brainLine').onclick = showBrain;
-$('me').onclick = () => sheet(`<h2>Settings <button id="sheetClose" style="font-size:26px">×</button></h2>
-  <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
-  <button class="btn" id="signout">Sign out</button>`) || ($('signout').onclick = () => { auth.signOut(); $('sheet').classList.add('hidden'); });
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function chiParts(ms) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour, mm: +p.minute }; }
+function chiToUtc(y, m, d, hh, mm) { let g = Date.UTC(y, m - 1, d, hh, mm); for (let i = 0; i < 2; i++) { const p = chiParts(g); g += Date.UTC(y, m - 1, d, hh, mm) - Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm); } return g; }
+function nextRun(sc, after) { const [hh, mm] = String(sc.time || '07:00').split(':').map(Number); const s = chiParts(after); for (let i = 0; i < 400; i++) { const day = new Date(Date.UTC(s.y, s.m - 1, s.d + i)); const ok = sc.monthDay ? day.getUTCDate() === sc.monthDay : (sc.days || [0,1,2,3,4,5,6]).includes(day.getUTCDay()); if (!ok) continue; const t = chiToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hh, mm); if (t > after + 60000) return t; } return after + 864e5; }
+function schedText(sc) { const t = new Date(`2000-01-01T${sc.time}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (sc.monthDay) return `Monthly on the ${sc.monthDay} · ${t}`; const d = sc.days || []; const days = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DOW[x]).join(', '); return `${days} · ${t}`; }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+async function showSettings() {
+  const [rs, us] = await Promise.all([db.collection(`users/${uid}/routines`).get(), db.doc(`users/${uid}`).get()]);
+  const routines = rs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.schedule.time || '').localeCompare(b.schedule.time || ''));
+  const month = new Date().toISOString().slice(0, 7);
+  const u = ((us.data() || {}).usage || {})[month] || {};
+  const name = (id) => (agents.find((a) => a.id === id) || {}).name || id;
+  const pushOn = ('Notification' in window) && Notification.permission === 'granted';
+  sheet(`<h2>Settings <button id="sheetClose" style="font-size:26px">×</button></h2>
+  <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
+  <div class="card"><div class="k">Notifications</div>${pushOn ? 'On for this device.' : 'Off on this device.'}
+    <div class="btns"><button class="btn ok" id="pushBtn">${pushOn ? 'Re-register this device' : 'Turn on notifications'}</button></div>
+    <div class="k" style="margin-top:8px">On iPhone, add DayMetrix to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
+  <div class="card"><div class="k">Claude usage this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
+    <div class="k">${Object.entries(u).filter(([k]) => k !== 'total').sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(name(k))} $${v.toFixed(2)}`).join(' · ')}</div></div>
+  <h2 style="font-size:17px">Routines</h2>
+  ${routines.map((r) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+     <div><b>${esc(r.name)}</b><div class="k">${esc(name(r.agentId))} · ${esc(schedText(r.schedule))}${r.needs ? ' · needs ' + esc(r.needs) : ''}</div>
+     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div></div>
+     <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:6px">
+     <button class="btn ${r.enabled ? 'ok' : ''}" data-r="${r.id}" ${r.needs ? 'disabled title="Needs a connection first"' : ''}>${r.enabled ? 'On' : 'Off'}</button>
+     <button class="btn" data-run="${r.id}" title="Run now">▶</button></div></div></div>`).join('') || '<div class="empty">No routines yet.</div>'}
+  <button class="btn" id="signout" style="margin-top:12px">Sign out</button>`);
+  $('signout').onclick = () => { auth.signOut(); $('sheet').classList.add('hidden'); };
+  $('pushBtn').onclick = enablePush;
+  document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = async () => {
+    const r = routines.find((x) => x.id === b.dataset.r); const on = !r.enabled;
+    await db.doc(`users/${uid}/routines/${r.id}`).update({ enabled: on, nextRunAt: on ? nextRun(r.schedule, Date.now()) : r.nextRunAt });
+    showSettings();
+  }));
+  document.querySelectorAll('[data-t]').forEach((i) => (i.onchange = async () => {
+    const r = routines.find((x) => x.id === i.dataset.t); const sc = { ...r.schedule, time: i.value };
+    await db.doc(`users/${uid}/routines/${r.id}`).update({ schedule: sc, nextRunAt: nextRun(sc, Date.now()) });
+    showSettings();
+  }));
+  document.querySelectorAll('[data-run]').forEach((b) => (b.onclick = async () => {
+    await db.doc(`users/${uid}/routines/${b.dataset.run}`).update({ nextRunAt: Date.now() - 1000, enabled: true });
+    b.textContent = '…'; setTimeout(() => b.textContent = '▶', 4000);
+  }));
+}
+$('me').onclick = showSettings;
+
+const VAPID_KEY = window.DM_VAPID_KEY || '';
+async function enablePush() {
+  const out = $('pushMsg');
+  try {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) { out.textContent = 'This browser can\'t do notifications. On iPhone, open DayMetrix from the Home Screen icon.'; return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { out.textContent = 'Notifications were not allowed.'; return; }
+    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    const token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+    await db.doc(`users/${uid}/settings/push`).set({ tokens: firebase.firestore.FieldValue.arrayUnion(token), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    out.textContent = 'Notifications are on for this device.';
+  } catch (e) { out.textContent = 'Couldn\'t turn on notifications: ' + e.message; }
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
 </body>
 </html>

@@ -35,6 +35,7 @@ service cloud.firestore {
       match /audit/{id} { allow read: if owner(uid); allow write: if false; }
       // Day plans and settings.
       match /plans/{day} { allow read, write: if owner(uid); }
+      match /routines/{rid} { allow read, write: if owner(uid); }
       match /settings/{doc} { allow read, write: if owner(uid); }
       // Secrets never live in Firestore (they're in Secret Manager).
     }
