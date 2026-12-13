@@ -6,7 +6,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function allowed() {
       return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.email in ['travisdurbin73@gmail.com', 'travis@7pillarsgroup.org', 'travis@jtxdgroup.com'];
+        && request.auth.token.email in ['travis@jtxdgroup.com'];
     }
     function owner(uid) { return allowed() && request.auth.uid == uid; }
 
