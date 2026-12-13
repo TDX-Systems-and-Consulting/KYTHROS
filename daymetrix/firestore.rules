@@ -10,6 +10,19 @@ service cloud.firestore {
     }
     function owner(uid) { return allowed() && request.auth.uid == uid; }
 
+    // Public early-access waitlist: anyone may add one well-formed entry; only Travis can read.
+    match /waitlist/{id} {
+      allow read: if allowed();
+      allow update, delete: if false;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'business', 'phone', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+        && request.resource.data.email is string && request.resource.data.email.size() <= 200
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && (!('business' in request.resource.data) || (request.resource.data.business is string && request.resource.data.business.size() <= 120))
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+        && request.resource.data.at == request.time;
+    }
+
     match /users/{uid} {
       allow read, write: if owner(uid);
       // Messages: the app may only add the user's own messages; agent replies,
