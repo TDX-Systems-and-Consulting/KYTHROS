@@ -49,10 +49,22 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/avatars.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "rewrites": [
-      { "source": "/join", "destination": "/join.html" },
+      {
+        "source": "/join",
+        "destination": "/join.html"
+      },
       {
         "source": "**",
         "destination": "/index.html"
