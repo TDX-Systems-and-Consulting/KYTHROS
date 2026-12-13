@@ -1,0 +1,11 @@
+{
+  "name": "daymetrix-functions",
+  "description": "DayMetrix agent backend: Claude-powered agents with shared memory, handoffs and approvals",
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.0"
+  },
+  "private": true
+}

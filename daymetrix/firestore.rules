@@ -1,0 +1,42 @@
+rules_version = '2';
+// DayMetrix: every user's data is walled off under users/{uid}.
+// While DayMetrix is private, only allow-listed emails may sign in at all.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function allowed() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email in ['travisdurbin73@gmail.com', 'travis@7pillarsgroup.org', 'travis@jtxdgroup.com'];
+    }
+    function owner(uid) { return allowed() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read, write: if owner(uid);
+      // Messages: the app may only add the user's own messages; agent replies,
+      // handoffs and routine posts are written by the server only.
+      match /agents/{aid}/messages/{mid} {
+        allow read: if owner(uid);
+        allow create: if owner(uid) && request.resource.data.role == 'user';
+        allow update, delete: if false;
+      }
+      match /agents/{aid} {
+        allow read, write: if owner(uid);
+      }
+      // Shared brain + notebooks: readable by the owner; agents write via server.
+      match /brain/{fid} { allow read, create, update, delete: if owner(uid); }
+      match /notebooks/{aid}/notes/{nid} { allow read, delete: if owner(uid); allow create, update: if false; }
+      // Approvals: owner can approve/deny; only server creates them.
+      match /approvals/{id} {
+        allow read: if owner(uid);
+        allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']);
+        allow create, delete: if false;
+      }
+      // Audit log: read-only to the owner, written only by the server.
+      match /audit/{id} { allow read: if owner(uid); allow write: if false; }
+      // Day plans and settings.
+      match /plans/{day} { allow read, write: if owner(uid); }
+      match /settings/{doc} { allow read, write: if owner(uid); }
+      // Secrets never live in Firestore (they're in Secret Manager).
+    }
+  }
+}

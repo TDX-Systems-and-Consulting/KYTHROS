@@ -1,0 +1,35 @@
+name: Deploy DayMetrix
+on:
+  push:
+    branches: [main]
+    paths: ['daymetrix/**', '.github/workflows/daymetrix-deploy.yml']
+  workflow_dispatch:
+concurrency: { group: daymetrix-deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: daymetrix } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci || npm install
+        working-directory: daymetrix/functions
+      - name: Write service account
+        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_DAYMETRIX }}' > "$RUNNER_TEMP/sa.json"
+      - name: Store the Claude API key in Secret Manager (only if it changed)
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            printf '%s' "$ANTHROPIC_API_KEY" > "$RUNNER_TEMP/k"
+            npx --yes firebase-tools@13 functions:secrets:set ANTHROPIC_API_KEY --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force || true
+            rm -f "$RUNNER_TEMP/k"
+          fi
+      - name: Deploy hosting, Firestore rules and functions
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@13 deploy --only hosting,firestore:rules,functions --project daymetrix --non-interactive --force
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
