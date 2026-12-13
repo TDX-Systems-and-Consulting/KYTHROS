@@ -8,6 +8,8 @@ const CONNECTOR = 'dm-google@daymetrix.iam.gserviceaccount.com';
 const SUBJECT = 'travis@jtxdgroup.com';
 const SCOPES = ['https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/calendar.readonly'];
 const JUNK_LABEL = 'Cleaned/Junk';
+// Calendars shared with travis@jtxdgroup.com from other domains (not auto-added to his list).
+const EXTRA_CALENDARS = [{ id: 'travis@7pillarsgroup.org', summary: '7 Pillars (Travis)' }];
 
 let cached = { token: null, exp: 0 };
 
@@ -102,6 +104,7 @@ async function calendarEvents({ days_ahead = 7, days_back = 0, query }) {
   const from = new Date(Date.now() - Math.max(0, +days_back || 0) * 864e5);
   const to = new Date(Date.now() + Math.min(Math.max(+days_ahead || 7, 0), 60) * 864e5);
   const cals = ((await g('https://www.googleapis.com/calendar/v3/users/me/calendarList')).items || []).filter((c) => c.selected !== false || c.primary);
+  for (const x of EXTRA_CALENDARS) if (!cals.some((c) => c.id === x.id)) cals.push(x);
   const all = [];
   await Promise.all(cals.map(async (c) => {
     const p = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '100' });
