@@ -62,6 +62,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .m.err{border:1px solid var(--danger)}
 .typing{color:var(--muted);font-size:14px;padding:0 4px}
 .compose{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
+.modeBtn{flex:none;width:44px;height:44px;border-radius:50%;background:#262626;border:0;color:#fde047;font-size:19px;cursor:pointer}.modeItem{display:block;width:100%;text-align:left;background:#1c1c20;border:1px solid #2c2c32;border-radius:14px;padding:12px 14px;margin:0 0 8px;color:var(--text);font:inherit;cursor:pointer}.modeItem small{display:block;color:var(--muted);margin-top:2px}
 .compose textarea{flex:1;resize:none;max-height:140px;min-height:44px;border-radius:22px;background:#262626;border:0;color:var(--text);padding:11px 16px;font:inherit}
 .send{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;font-size:20px;flex:none}
 /* sheets */
@@ -119,6 +120,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     </div>
     <div class="msgs" id="msgs"></div>
     <div class="compose">
+      <button class="modeBtn" id="modeBtn" aria-label="Thinking modes" title="Thinking modes">⚡</button>
       <textarea id="box" rows="1" placeholder="Message"></textarea>
       <button class="send" id="sendBtn" aria-label="Send">↑</button>
     </div>
@@ -225,6 +227,32 @@ async function send() {
   db.doc(`users/${uid}/agents/${openId}`).update({ lastText: 'You: ' + t.slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
 }
 $('sendBtn').onclick = send;
+const MODES_UI = [
+  ['Thinking Partner', 'Asks you the 3 questions that matter before answering'],
+  ['Ruthless Critic', 'Finds the 5 biggest weaknesses in your idea'],
+  ['Reverse Engineer', 'Works backward from the result to today\'s first step'],
+  ['Expert Simulator', 'A top-1% expert grades your approach'],
+  ['Decision Architect', 'Scored decision matrix and a clear pick'],
+  ['Opportunity Hunter', '10 overlooked opportunities and who pays'],
+  ['Learning Accelerator', 'Fastest learning plan, week by week'],
+  ['System Builder', 'Daily actions, triggers, checkpoints, tracking'],
+  ['Knowledge Extractor', 'Paste an article or transcript; get what to apply'],
+  ['Strategic Advisor', 'Leverage points, what to stop, next 3 moves'],
+  ['Funding Structure Check', 'Why funding gets denied and what to fix first', ['business-finance', 'life-ceo']],
+  ['Right Funding Product', 'Cards vs. line of credit vs. SBA vs. revenue-based', ['business-finance', 'life-ceo']],
+  ['Business Credit Builder', 'D-U-N-S, reporting vendors, business reports', ['business-finance', 'life-ceo', 'credit-coach']],
+  ['Lender Industry Check', 'NAICS risk and setup fixes underwriters like', ['business-finance', 'life-ceo']],
+  ['Higher Limits Plan', 'Why limits are low and what to change first', ['business-finance', 'life-ceo', 'credit-coach']],
+  ['Credit Dispute Plan', 'FCRA/FDCPA dispute plan, one bureau at a time', ['credit-coach']],
+];
+$('modeBtn').onclick = () => {
+  const list = MODES_UI.filter((m) => !m[2] || m[2].includes(openId));
+  sheet(`<h2>Thinking modes <button id="sheetClose" style="font-size:26px">×</button></h2><p style="color:var(--muted);margin:-4px 0 12px">Pick one, then type your question. This reply only.</p>` + list.map((m) => `<button class="modeItem" data-m="${esc(m[0])}"><b>${esc(m[0])}</b><small>${esc(m[1])}</small></button>`).join(''));
+  document.querySelectorAll('.modeItem').forEach((b) => b.onclick = () => {
+    const box = $('box'); box.value = `[Mode: ${b.dataset.m}] ` + box.value.replace(/^\s*\[Mode:[^\]]*\]\s*/i, '');
+    $('sheet').classList.add('hidden'); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+  });
+};
 $('box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
 $('box').addEventListener('input', () => { $('box').style.height = ''; $('box').style.height = Math.min($('box').scrollHeight, 140) + 'px'; });
 
