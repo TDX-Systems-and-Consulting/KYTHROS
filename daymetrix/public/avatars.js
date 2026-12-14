@@ -7,6 +7,7 @@
     'life-ceo': 'Executive briefcase', 'business-finance': 'Calculator', 'budget': 'Cash',
     'credit-coach': 'Metal credit card', 'trading-desk': 'Bronze bull', 'inbox-cleaner': 'Sealed envelope',
     'marketing': 'Marketing',
+    'jobri': 'JOBRI',
     'jtxd-marketing': 'Megaphone', 'ink-method': 'Fountain pen and ink', 'bible-study': 'Bible with a cross',
     'liquor-murders': 'Detective hat and magnifying glass', 're-investor': 'Architectural house model',
     're-license': 'Graduation cap and diploma', 'weight': 'Dumbbell and fitness band',
