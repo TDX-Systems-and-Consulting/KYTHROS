@@ -173,7 +173,12 @@ auth.onAuthStateChanged(async (u) => {
   $('home').classList.add('hidden');
   if (!u) return;
   let p;
-  try { p = await call('provision'); } catch (e) { p = { access: false, status: 'error', err: e.message }; }
+  try { p = await call('provision'); }
+  catch (e) {
+    // If the check itself fails, fall back to the database rules (they are the real gate).
+    try { await db.collection(`users/${uid}/agents`).limit(1).get(); p = { access: true, admin: u.email === 'travis@jtxdgroup.com' }; }
+    catch (_) { p = { access: false, status: 'error', err: e.message }; }
+  }
   if (!p.access) {
     $('noAccessMsg').textContent = p.status === 'paused' ? 'Your DayMetrix access is paused. Contact your admin.' : p.status === 'error' ? `Couldn't check your access: ${p.err}` : `${u.email} doesn't have DayMetrix access yet.`;
     $('noAccess').classList.remove('hidden');
