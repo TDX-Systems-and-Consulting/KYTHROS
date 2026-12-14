@@ -18,6 +18,7 @@ jobs:
       - name: Security rules tests (users can't see each other's data)
         working-directory: daymetrix/tests
         run: |
+          cp ../firestore.rules ./firestore.rules
           npm install --no-audit --no-fund
           npx --yes firebase-tools@13 emulators:exec --only firestore --project dm-test "node rules.test.mjs"
       - name: Write service account

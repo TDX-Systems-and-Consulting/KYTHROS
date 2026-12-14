@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-const env = await initializeTestEnvironment({ projectId: 'dm-test', firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } });
+const env = await initializeTestEnvironment({ projectId: 'dm-test', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } });
 await env.withSecurityRulesDisabled(async (c) => {
   const d = c.firestore();
   await d.doc('users/travis/agents/credit-coach').set({ name: 'Credit' });
