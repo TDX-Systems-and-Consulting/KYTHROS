@@ -11,6 +11,7 @@ const admin = require('firebase-admin');
 admin.initializeApp();
 const accounts = require('./accounts');
 const { GOOGLE_TOOLS, googleToolsFor } = require('./google');
+const { JM_TOOLS, jmToolsFor } = require('./jobsmetrix');
 const { canRun, recordUsage, emailOf, ADMIN_EMAILS, isAdminEmail, firstName: firstNameOf, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY } = accounts;
 exports.provision = accounts.provision;
 exports.googleAuthUrl = accounts.googleAuthUrl;
@@ -232,11 +233,13 @@ async function generateReply(uid, aid, { routine }) {
       const approvals = apprSnap.docs.map((d) => `- ${d.data().agentName}: ${d.data().action}`).join('\n');
 
       const gTools = googleToolsFor(aid, agent, googleOn);
+      const jmTools = agent.private ? [] : jmToolsFor(aid, email);
       const system = `${U(PLATFORM_RULES, who)}
 
 Now: ${todayCT()} (Central time).
 Connected: ${gTools.length ? 'Google tools you have: ' + gTools.join(', ') + ` (${who}'s Gmail and calendars). You can never send email; drafts only.` : (googleOn ? 'no email or calendar tools in your lane.' : `Google is not connected yet; if a task needs email or calendar, tell ${who} to connect Google in Settings.`)}
-Not connected yet (say so plainly if a task needs them): bank accounts${owner ? ' and JobsMetrix' : ''}. You CAN search the web for current facts.
+${jmTools.length ? `JobsMetrix (READ-ONLY): ${jmTools.join(', ')}. Use them for anything about jobs, crews, the sales pipeline (hipshots, verbal yes, signed), to-dos or Quick Capture. Never guess JobsMetrix numbers: look them up. You cannot change JobsMetrix; if ${who} wants something changed there, use request_approval to describe the exact change, or tell him where to do it.` : ''}
+Not connected yet (say so plainly if a task needs them): bank accounts${owner && !jmTools.length ? ' and JobsMetrix' : ''}. You CAN search the web for current facts.
 
 ## Your role: ${agent.name}
 ${agent.instructions || ''}
@@ -280,7 +283,7 @@ ${approvals || '(none)'}${crew}${attached}`;
       let finalText = '';
       const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-        const resp = await callClaude(apiKey, { model, max_tokens: 2500, system: systemFull, tools: [...TOOLS, ...gTools.map((n) => GOOGLE_TOOLS[n].def), WEB_SEARCH], messages: convo });
+        const resp = await callClaude(apiKey, { model, max_tokens: 2500, system: systemFull, tools: [...TOOLS, ...gTools.map((n) => GOOGLE_TOOLS[n].def), ...jmTools.map((n) => JM_TOOLS[n].def), WEB_SEARCH], messages: convo });
         usage.input_tokens += (resp.usage && resp.usage.input_tokens) || 0;
         usage.output_tokens += (resp.usage && resp.usage.output_tokens) || 0;
         usage.searches += (resp.usage && resp.usage.server_tool_use && resp.usage.server_tool_use.web_search_requests) || 0;
@@ -358,6 +361,11 @@ async function runTool(uid, aid, agent, use, ctx) {
       logger.error('google tool failed', use.name, e.message);
       return `Google ${use.name} failed: ${e.message}. Tell the user plainly if this blocks the task.`;
     }
+  }
+  if (JM_TOOLS[use.name]) {
+    if (agent.private || !jmToolsFor(aid, ctx.email).includes(use.name)) return 'That tool is not in your lane.';
+    try { return await JM_TOOLS[use.name].run(input || {}); }
+    catch (e) { logger.error('jobsmetrix tool failed', use.name, e.message); return `JobsMetrix ${use.name} failed: ${e.message}. Tell the user plainly.`; }
   }
   if (use.name === 'read_library') {
     const id = String(input.doc_id || '').replace(/[^a-z0-9-]/gi, '');
