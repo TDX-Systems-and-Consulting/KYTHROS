@@ -62,6 +62,13 @@
     ],
     "rewrites": [
       {
+        "source": "/oauth/google",
+        "function": {
+          "functionId": "googleCallback",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/join",
         "destination": "/join.html"
       },

@@ -1,22 +1,26 @@
 rules_version = '2';
 // DayMetrix: every user's data is walled off under users/{uid}.
-// While DayMetrix is private, only allow-listed emails may sign in at all.
+// Only active members (members/{email}, managed by the admin) may use the app.
+// The admin manages membership and sees cost per member, never anyone else's Crew.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function isAdmin() { return verified() && request.auth.token.email in ['travis@jtxdgroup.com']; }
+    function member() { return /databases/$(database)/documents/members/$(request.auth.token.email); }
     function allowed() {
-      return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.email in ['travis@jtxdgroup.com'];
+      return isAdmin() || (verified() && exists(member()) && get(member()).data.status == 'active');
     }
     function owner(uid) { return allowed() && request.auth.uid == uid; }
 
     // Public brand images (crew avatars): anyone may read, only Travis may write.
-    match /brandAssets/{id} { allow read: if true; allow write: if allowed(); }
+    match /brandAssets/{id} { allow read: if true; allow write: if isAdmin(); }
 
     // Public early-access waitlist: anyone may add one well-formed entry; only Travis can read.
     match /waitlist/{id} {
-      allow read: if allowed();
-      allow update, delete: if false;
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invitedAt']);
+      allow delete: if isAdmin();
       allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'business', 'phone', 'at'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
         && request.resource.data.email is string && request.resource.data.email.size() <= 200
@@ -26,8 +30,23 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
+    // Membership: admin manages; members can read only their own record. Usage is written by the server.
+    match /members/{email} {
+      allow read: if isAdmin() || (verified() && request.auth.token.email == email);
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'status', 'role', 'monthlyCap', 'invitedAt', 'note'])
+        && request.resource.data.status in ['active', 'paused'] && request.resource.data.get('role', 'member') == 'member';
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'status', 'monthlyCap', 'note'])
+        && request.resource.data.status in ['active', 'paused', 'removed'] && !(email in ['travis@jtxdgroup.com']);
+      allow delete: if false;
+    }
+    // Server-only: Google tokens (encrypted), OAuth state.
+    match /connectors/{uid} { allow read, write: if false; }
+    match /oauthStates/{s} { allow read, write: if false; }
+
     match /users/{uid} {
-      allow read, write: if owner(uid);
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && !request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasAny(['email']);
+      allow delete: if false;
       // Messages: the app may only add the user's own messages; agent replies,
       // handoffs and routine posts are written by the server only.
       match /agents/{aid}/messages/{mid} {
@@ -52,7 +71,7 @@ service cloud.firestore {
       // Day plans and settings.
       match /plans/{day} { allow read, write: if owner(uid); }
       match /routines/{rid} { allow read, write: if owner(uid); }
-      match /settings/{doc} { allow read, write: if owner(uid); }
+      match /settings/{doc} { allow read: if owner(uid); allow write: if owner(uid) && doc != 'google'; }
       match /library/{doc} { allow read, write: if owner(uid); }
       // Secrets never live in Firestore (they're in Secret Manager).
     }

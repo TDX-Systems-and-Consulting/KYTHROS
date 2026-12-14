@@ -15,6 +15,11 @@ jobs:
         with: { node-version: '22' }
       - run: npm ci || npm install
         working-directory: daymetrix/functions
+      - name: Security rules tests (users can't see each other's data)
+        working-directory: daymetrix/tests
+        run: |
+          npm install --no-audit --no-fund
+          npx --yes firebase-tools@13 emulators:exec --only firestore --project dm-test "node rules.test.mjs"
       - name: Write service account
         run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_DAYMETRIX }}' > "$RUNNER_TEMP/sa.json"
       - name: Store the Claude API key in Secret Manager (only if it changed)
@@ -25,6 +30,26 @@ jobs:
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             printf '%s' "$ANTHROPIC_API_KEY" > "$RUNNER_TEMP/k"
             npx --yes firebase-tools@13 functions:secrets:set ANTHROPIC_API_KEY --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force || true
+            rm -f "$RUNNER_TEMP/k"
+          fi
+      - name: Make sure the account secrets exist (TOKEN_KEY is created once and never rotated)
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          FB="npx --yes firebase-tools@13"
+          if ! $FB functions:secrets:get TOKEN_KEY --project daymetrix --non-interactive >/dev/null 2>&1; then
+            openssl rand -hex 32 | tr -d '\n' > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set TOKEN_KEY --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
+            rm -f "$RUNNER_TEMP/k"
+          fi
+          if [ -n "$OAUTH_SECRET" ]; then
+            printf '%s' "$OAUTH_SECRET" > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set GOOGLE_OAUTH_CLIENT_SECRET --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force || true
+            rm -f "$RUNNER_TEMP/k"
+          elif ! $FB functions:secrets:get GOOGLE_OAUTH_CLIENT_SECRET --project daymetrix --non-interactive >/dev/null 2>&1; then
+            printf 'unset' > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set GOOGLE_OAUTH_CLIENT_SECRET --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
             rm -f "$RUNNER_TEMP/k"
           fi
       - name: Deploy hosting, Firestore rules and functions
