@@ -12,6 +12,7 @@ admin.initializeApp();
 const accounts = require('./accounts');
 const { GOOGLE_TOOLS, googleToolsFor } = require('./google');
 const { JM_TOOLS, jmToolsFor } = require('./jobsmetrix');
+const { DEV_TOOLS, devToolsFor, JOBSMETRIX_GH_TOKEN } = require('./jmdev');
 const { canRun, recordUsage, emailOf, ADMIN_EMAILS, isAdminEmail, firstName: firstNameOf, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY } = accounts;
 exports.provision = accounts.provision;
 exports.googleAuthUrl = accounts.googleAuthUrl;
@@ -113,7 +114,7 @@ async function callClaude(apiKey, body) {
 }
 
 exports.agentReply = onDocumentCreated(
-  { document: 'users/{uid}/agents/{aid}/messages/{mid}', secrets: [ANTHROPIC_API_KEY, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY], timeoutSeconds: 300, memory: '512MiB' },
+  { document: 'users/{uid}/agents/{aid}/messages/{mid}', secrets: [ANTHROPIC_API_KEY, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY, JOBSMETRIX_GH_TOKEN], timeoutSeconds: 540, memory: '512MiB' },
   async (event) => {
     const msg = event.data && event.data.data();
     if (!msg || msg.role !== 'user') return;
@@ -123,7 +124,7 @@ exports.agentReply = onDocumentCreated(
 
 // Routines: every 5 minutes, run any routine whose time has come.
 exports.runRoutines = onSchedule(
-  { schedule: 'every 5 minutes', timeZone: 'America/Chicago', secrets: [ANTHROPIC_API_KEY, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY], timeoutSeconds: 540, memory: '512MiB' },
+  { schedule: 'every 5 minutes', timeZone: 'America/Chicago', secrets: [ANTHROPIC_API_KEY, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY, JOBSMETRIX_GH_TOKEN], timeoutSeconds: 540, memory: '512MiB' },
   async () => {
     const now = Date.now();
     const users = await db.collection('users').get();
@@ -234,11 +235,13 @@ async function generateReply(uid, aid, { routine }) {
 
       const gTools = googleToolsFor(aid, agent, googleOn);
       const jmTools = agent.private ? [] : jmToolsFor(aid, email);
+      const devTools = agent.private ? [] : devToolsFor(aid, email);
       const system = `${U(PLATFORM_RULES, who)}
 
 Now: ${todayCT()} (Central time).
 Connected: ${gTools.length ? 'Google tools you have: ' + gTools.join(', ') + ` (${who}'s Gmail and calendars). You can never send email; drafts only.` : (googleOn ? 'no email or calendar tools in your lane.' : `Google is not connected yet; if a task needs email or calendar, tell ${who} to connect Google in Settings.`)}
 ${jmTools.length ? `JobsMetrix (READ-ONLY): ${jmTools.join(', ')}. Use them for anything about jobs, crews, the sales pipeline (hipshots, verbal yes, signed), to-dos or Quick Capture. Never guess JobsMetrix numbers: look them up. You cannot change JobsMetrix; if ${who} wants something changed there, use request_approval to describe the exact change, or tell him where to do it.` : ''}
+${devTools.length ? `JobsMetrix BUILDER tools: ${devTools.join(', ')}. You can read, change and ship the JobsMetrix codebase; follow your role's rules for how.` : ''}
 Not connected yet (say so plainly if a task needs them): bank accounts${owner && !jmTools.length ? ' and JobsMetrix' : ''}. You CAN search the web for current facts.
 
 ## Your role: ${agent.name}
@@ -282,8 +285,12 @@ ${approvals || '(none)'}${crew}${attached}`;
       let convo = messages;
       let finalText = '';
       const usage = { input_tokens: 0, output_tokens: 0, searches: 0 };
-      for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-        const resp = await callClaude(apiKey, { model, max_tokens: 2500, system: systemFull, tools: [...TOOLS, ...gTools.map((n) => GOOGLE_TOOLS[n].def), ...jmTools.map((n) => JM_TOOLS[n].def), WEB_SEARCH], messages: convo });
+      const builder = devTools.length > 0;
+      const maxRounds = builder ? 40 : MAX_TOOL_ROUNDS;
+      const started = Date.now();
+      for (let round = 0; round <= maxRounds; round++) {
+        if (builder && Date.now() - started > 430000) { finalText = `${finalText ? finalText + '\n\n' : ''}(I ran out of time on this pass and stopped here. Say "keep going" and I'll pick up where I left off.)`; break; }
+        const resp = await callClaude(apiKey, { model, max_tokens: builder ? 8000 : 2500, system: systemFull, tools: [...TOOLS, ...gTools.map((n) => GOOGLE_TOOLS[n].def), ...jmTools.map((n) => JM_TOOLS[n].def), ...devTools.map((n) => DEV_TOOLS[n].def), WEB_SEARCH], messages: convo });
         usage.input_tokens += (resp.usage && resp.usage.input_tokens) || 0;
         usage.output_tokens += (resp.usage && resp.usage.output_tokens) || 0;
         usage.searches += (resp.usage && resp.usage.server_tool_use && resp.usage.server_tool_use.web_search_requests) || 0;
@@ -366,6 +373,14 @@ async function runTool(uid, aid, agent, use, ctx) {
     if (agent.private || !jmToolsFor(aid, ctx.email).includes(use.name)) return 'That tool is not in your lane.';
     try { return await JM_TOOLS[use.name].run(input || {}); }
     catch (e) { logger.error('jobsmetrix tool failed', use.name, e.message); return `JobsMetrix ${use.name} failed: ${e.message}. Tell the user plainly.`; }
+  }
+  if (DEV_TOOLS[use.name]) {
+    if (agent.private || !devToolsFor(aid, ctx.email).includes(use.name)) return 'That tool is not in your lane.';
+    try {
+      const out = await DEV_TOOLS[use.name].run(input || {});
+      if (use.name === 'jm_code_change' || use.name === 'jm_undo') await audit(uid, { agent: aid, type: use.name, detail: String(out).slice(0, 300), summary: String(input.summary || input.commit || '').slice(0, 200) });
+      return out;
+    } catch (e) { logger.error('jobsmetrix dev tool failed', use.name, e.message); return `${use.name} failed: ${e.message}`; }
   }
   if (use.name === 'read_library') {
     const id = String(input.doc_id || '').replace(/[^a-z0-9-]/gi, '');

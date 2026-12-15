@@ -37,6 +37,7 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          JM_BOT_TOKEN: ${{ secrets.JOBSMETRIX_GH_TOKEN }}
         run: |
           FB="npx --yes firebase-tools@13"
           if ! $FB functions:secrets:get TOKEN_KEY --project daymetrix --non-interactive >/dev/null 2>&1; then
@@ -51,6 +52,15 @@ jobs:
           elif ! $FB functions:secrets:get GOOGLE_OAUTH_CLIENT_SECRET --project daymetrix --non-interactive >/dev/null 2>&1; then
             printf 'unset' > "$RUNNER_TEMP/k"
             $FB functions:secrets:set GOOGLE_OAUTH_CLIENT_SECRET --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
+            rm -f "$RUNNER_TEMP/k"
+          fi
+          if [ -n "$JM_BOT_TOKEN" ]; then
+            printf '%s' "$JM_BOT_TOKEN" > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set JOBSMETRIX_GH_TOKEN --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force || true
+            rm -f "$RUNNER_TEMP/k"
+          elif ! $FB functions:secrets:get JOBSMETRIX_GH_TOKEN --project daymetrix --non-interactive >/dev/null 2>&1; then
+            printf 'unset' > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set JOBSMETRIX_GH_TOKEN --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
             rm -f "$RUNNER_TEMP/k"
           fi
       - name: Deploy hosting, Firestore rules and functions

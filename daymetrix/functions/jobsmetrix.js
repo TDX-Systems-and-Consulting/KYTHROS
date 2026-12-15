@@ -1,4 +1,4 @@
-// JobsMetrix (read-only) for DayMetrix agents — JOBRI and the business lanes.
+// JobsMetrix (read-only) for DayMetrix agents — the JobsMetrix Bot and the business lanes.
 // DayMetrix's runtime service account holds only "Cloud Datastore Viewer" on the
 // JobsMetrix project (kytrac-72d91): it can read, never write. Only the owner's
 // account gets these tools, and only for the JTXD company.
@@ -7,7 +7,7 @@ const admin = require('firebase-admin');
 const JM_PROJECT = 'kytrac-72d91';
 const JTXD_COMPANY = 'mtOiSAzppjVbxKdHRJBH';
 const OWNER_EMAILS = ['travis@jtxdgroup.com'];
-const JM_AGENTS = ['jobri', 'life-ceo', 'office-manager', 'business-finance'];
+const JM_AGENTS = ['jobsmetrix-bot', 'life-ceo', 'office-manager', 'business-finance'];
 
 let _db = null;
 function jm() {

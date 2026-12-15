@@ -93,6 +93,25 @@ function firstName(name, email) {
 }
 
 // Called by the app on every sign-in. Creates the user's profile and, the first time, a clean Crew.
+// The owner's JobsMetrix Bot (builder). JOBRI belongs to JobsMetrix only, so the earlier
+// "jobri" agent in DayMetrix is replaced by this one. Instructions live in code (jmdev.js).
+const OWNER_BUILDER_EMAILS = ['travis@jtxdgroup.com'];
+async function ensureJobsMetrixBot(uid) {
+  const { BOT_AGENT, BOT_INSTRUCTIONS } = require('./jmdev');
+  const ref = db().doc(`users/${uid}/agents/${BOT_AGENT}`);
+  const cur = await ref.get();
+  await ref.set({ name: 'JobsMetrix Bot', lane: 'Builds, changes and fixes JobsMetrix', order: 1.5, model: 'claude-opus-5-5', instructions: BOT_INSTRUCTIONS,
+    ...(cur.exists ? {} : { lastText: 'Tell me what to build, change or fix in JobsMetrix.', lastAt: FieldValue.serverTimestamp() }) }, { merge: true });
+  const old = db().doc(`users/${uid}/agents/jobri`);
+  if ((await old.get()).exists) {
+    const msgs = await old.collection('messages').limit(400).get();
+    const batch = db().batch();
+    msgs.forEach((m) => batch.delete(m.ref));
+    batch.delete(old);
+    await batch.commit();
+  }
+}
+
 exports.provision = onCall(async (req) => {
   const a = req.auth;
   if (!a || !a.token.email || !a.token.email_verified) throw new HttpsError('unauthenticated', 'Sign in first.');
@@ -106,6 +125,7 @@ exports.provision = onCall(async (req) => {
   await userRef.set(profile, { merge: true });
   await db().doc(`members/${email}`).set({ uid, name: profile.name, lastActiveAt: FieldValue.serverTimestamp(), ...(isAdminEmail(email) ? { role: 'admin', status: 'active' } : {}) }, { merge: true });
   let created = false;
+  if (OWNER_BUILDER_EMAILS.includes(email)) await ensureJobsMetrixBot(uid);
   if (agents.empty) {
     const { nextRunAfter } = require('./schedule');
     const batch = db().batch();
