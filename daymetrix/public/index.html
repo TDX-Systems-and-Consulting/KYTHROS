@@ -84,6 +84,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .login p{margin:0;color:var(--muted)}
 .gbtn{background:#fff;color:#111;border-radius:12px;padding:13px 22px;font-weight:600}
 .empty{color:var(--muted);text-align:center;padding:30px 10px}
+.starters{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px;align-items:flex-start}
+.starter{background:transparent;border:1px solid rgba(120,150,220,.35);color:inherit;border-radius:16px;padding:9px 13px;font-size:14px;text-align:left;cursor:pointer;max-width:90%}
+.starter:active{opacity:.6}
 </style>
 <script src="/avatars.js?v=7"></script>
 <script>document.write('<style>'+DM_AVATAR_CSS+'.av{flex:none;display:flex}</style>')</script>
@@ -234,13 +237,23 @@ function openThread(id) {
   if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent();
   let typing = false, list = [];
   const draw = () => {
-    $('msgs').innerHTML = (list.length ? '' : `<div class="empty">Say hi to ${esc(a.name)}.</div>`) + list.map((m) =>
+    // WELCOME_V1 (Travis 12/17/26): a new bot greets you and shows what to ask, instead of a blank screen.
+    const starters = (Array.isArray(a.starters) && a.starters.length ? a.starters : [
+      'What can you do for me? Give me 5 examples in your lane.',
+      'Set up a routine for me: what should you do for me automatically each week?',
+      'Ask me 3 questions so you can help me better.',
+    ]).slice(0, 4);
+    const who = ((auth.currentUser && auth.currentUser.displayName) || '').split(' ')[0];
+    const welcome = `<div class="m assistant">Hi${who ? ' ' + esc(who) : ''}, I'm <b>${esc(a.name)}</b>. ${esc(a.lane || '')}${a.lane && !/[.!?]$/.test(a.lane) ? '.' : ''}<br><br>Ask me anything in my lane, or tell me something to do on a schedule ("every Monday at 8, send me…") and I'll set it up.</div>
+      <div class="starters">${starters.map((t) => `<button class="starter" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+    $('msgs').innerHTML = (list.length ? '' : welcome) + list.map((m) =>
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
         : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>`).join('')
       + (typing ? '<div class="typing">typing…</div>' : '');
     $('msgs').scrollTop = 1e9;
+    document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
   };
   unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
   unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { typing = !!(s.data() || {}).typing; draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });

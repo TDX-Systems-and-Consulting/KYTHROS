@@ -88,6 +88,31 @@ const TOOLS = [
     description: 'Read a reference document from the user\'s library (plans, playbooks, scripts). Use the doc id shown in the Library list.',
     input_schema: { type: 'object', properties: { doc_id: { type: 'string' } }, required: ['doc_id'] },
   },
+  // ROUTINE_TOOLS_V1 (Travis 12/17/26): the user can set up, change or stop this
+  // agent's scheduled routines just by asking in chat.
+  {
+    name: 'routine_list',
+    description: 'List your own scheduled routines (automatic jobs you run on a timer), with id, name, schedule and on/off.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'routine_set',
+    description: 'Create a new scheduled routine for yourself, or change one (pass id). Use when the user asks for something to happen automatically ("every weekday at 7 send me...", "each Monday...", "on the 1st of the month..."). Times are Central. The prompt is the instruction you will receive each time it runs; write it fully, and tell yourself to reply exactly [QUIET] if there is nothing worth reporting when that fits. Confirm back what you set, in plain words.',
+    input_schema: { type: 'object', properties: {
+      id: { type: 'string', description: 'Existing routine id to change; omit to create a new one' },
+      name: { type: 'string', description: 'Short name, e.g. "Monday content ideas"' },
+      prompt: { type: 'string', description: 'The full instruction you will get each run' },
+      time: { type: 'string', description: 'HH:MM 24-hour, Central time, e.g. "07:00"' },
+      days: { type: 'array', items: { type: 'integer' }, description: 'Days of week, 0=Sun..6=Sat. Omit for every day.' },
+      month_day: { type: 'integer', description: 'Day of month 1-28 for a monthly routine (instead of days)' },
+      enabled: { type: 'boolean' },
+    } },
+  },
+  {
+    name: 'routine_stop',
+    description: 'Turn off one of your routines (it can be turned back on in Settings or with routine_set enabled=true).',
+    input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
   {
     name: 'request_approval',
     description: 'Create an approval card for anything that would send, post, pay, move money, sign, submit or delete. Nothing happens unless the user approves.',
@@ -242,6 +267,7 @@ Now: ${todayCT()} (Central time).
 Connected: ${gTools.length ? 'Google tools you have: ' + gTools.join(', ') + ` (${who}'s Gmail and calendars). You can never send email; drafts only.` : (googleOn ? 'no email or calendar tools in your lane.' : `Google is not connected yet; if a task needs email or calendar, tell ${who} to connect Google in Settings.`)}
 ${jmTools.length ? `JobsMetrix (READ-ONLY): ${jmTools.join(', ')}. Use them for anything about jobs, crews, the sales pipeline (hipshots, verbal yes, signed), to-dos or Quick Capture. Never guess JobsMetrix numbers: look them up. You cannot change JobsMetrix; if ${who} wants something changed there, use request_approval to describe the exact change, or tell him where to do it.` : ''}
 ${devTools.length ? `JobsMetrix BUILDER tools: ${devTools.join(', ')}. You can read, change and ship the JobsMetrix codebase; follow your role's rules for how.` : ''}
+Routines: you can set up, change, list and stop your own scheduled routines with routine_set / routine_list / routine_stop whenever ${who} asks for something to happen automatically. Offer one when a recurring job would clearly help.
 Not connected yet (say so plainly if a task needs them): bank accounts${owner && !jmTools.length ? ' and JobsMetrix' : ''}. You CAN search the web for current facts.
 
 ## Your role: ${agent.name}
@@ -336,8 +362,56 @@ async function notify(uid, title, body) {
   if (dead.length) await snap.ref.update({ tokens: FieldValue.arrayRemove(...dead) });
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function describeSchedule(sc) {
+  const t = String(sc.time || '07:00');
+  const [h, m] = t.split(':').map(Number); const hh = ((h + 11) % 12) + 1; const ap = h < 12 ? 'am' : 'pm';
+  const at = `${hh}:${String(m).padStart(2, '0')} ${ap}`;
+  if (sc.monthDay) return `monthly on day ${sc.monthDay} at ${at}`;
+  const d = (sc.days || [0, 1, 2, 3, 4, 5, 6]).slice().sort();
+  const label = d.length === 7 ? 'every day' : d.join() === '1,2,3,4,5' ? 'weekdays' : d.join() === '0,6' ? 'weekends' : d.map((x) => DAY_NAMES[x]).join(', ');
+  return `${label} at ${at}`;
+}
+async function routineTool(uid, aid, agent, name, input) {
+  const col = db.collection(`users/${uid}/routines`);
+  const mine = (await col.where('agentId', '==', aid).get()).docs;
+  if (name === 'routine_list') {
+    if (!mine.length) return 'You have no routines yet.';
+    return mine.map((d) => { const r = d.data(); return `- ${d.id}: "${r.name}" — ${describeSchedule(r.schedule || {})} — ${r.enabled ? 'ON' : 'off'}${r.nextRunAt && r.enabled ? ' — next ' + new Date(r.nextRunAt).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}\n  prompt: ${String(r.prompt || '').slice(0, 300)}`; }).join('\n');
+  }
+  if (name === 'routine_stop') {
+    const d = mine.find((x) => x.id === String(input.id || ''));
+    if (!d) return 'No routine of yours with that id. Use routine_list.';
+    await d.ref.update({ enabled: false });
+    await audit(uid, { agent: aid, type: 'routine_stop', routine: d.id });
+    return `Turned off "${d.data().name}".`;
+  }
+  // routine_set
+  const existing = input.id ? mine.find((x) => x.id === String(input.id)) : null;
+  if (input.id && !existing) return 'No routine of yours with that id. Use routine_list.';
+  if (!existing && mine.filter((d) => d.data().enabled).length >= 8) return 'You already have 8 routines on. Turn one off first.';
+  const prev = existing ? existing.data() : {};
+  const time = input.time != null ? String(input.time) : (prev.schedule && prev.schedule.time) || '07:00';
+  if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(time)) return 'time must be HH:MM, 24-hour (e.g. 07:00 or 18:30).';
+  let schedule = { time: time.padStart(5, '0') };
+  if (input.month_day != null) { const md = Math.round(Number(input.month_day)); if (!(md >= 1 && md <= 28)) return 'month_day must be 1-28.'; schedule.monthDay = md; }
+  else if (Array.isArray(input.days)) { const ds = [...new Set(input.days.map(Number).filter((x) => x >= 0 && x <= 6))]; if (!ds.length) return 'days must include at least one day 0-6.'; schedule.days = ds; }
+  else if (prev.schedule) { if (prev.schedule.monthDay) schedule.monthDay = prev.schedule.monthDay; else if (prev.schedule.days) schedule.days = prev.schedule.days; }
+  else schedule.days = [0, 1, 2, 3, 4, 5, 6];
+  const nm = String(input.name || prev.name || '').trim().slice(0, 60);
+  const prompt = String(input.prompt || prev.prompt || '').trim().slice(0, 4000);
+  if (!nm || !prompt) return 'A routine needs a name and a prompt.';
+  const enabled = input.enabled != null ? !!input.enabled : (existing ? prev.enabled !== false : true);
+  const data = { agentId: aid, name: nm, prompt, schedule, enabled, nextRunAt: nextRunAfter(schedule, Date.now()), updatedAt: Date.now(), ...(existing ? {} : { createdBy: 'agent', createdAt: Date.now() }) };
+  const ref = existing ? existing.ref : col.doc();
+  await ref.set(data, { merge: true });
+  await audit(uid, { agent: aid, type: existing ? 'routine_change' : 'routine_create', routine: ref.id, name: nm });
+  return `${existing ? 'Updated' : 'Created'} "${nm}" — ${describeSchedule(schedule)}${enabled ? '' : ' (off)'}. Next run: ${new Date(data.nextRunAt).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. id ${ref.id}.`;
+}
+
 async function runTool(uid, aid, agent, use, ctx) {
   const input = use.input || {};
+  if (use.name === 'routine_list' || use.name === 'routine_set' || use.name === 'routine_stop') return routineTool(uid, aid, agent, use.name, input);
   if (use.name === 'remember') {
     const text = String(input.text || '').slice(0, 1000);
     if (!text) return 'Nothing to save.';
