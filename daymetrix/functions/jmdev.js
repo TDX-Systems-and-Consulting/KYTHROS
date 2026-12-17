@@ -204,3 +204,4 @@ How you work:
 Talk to Travis like a contractor's foreman: plain English, no jargon unless he asks.`;
 
 module.exports = { DEV_TOOLS, devToolsFor, JOBSMETRIX_GH_TOKEN, BOT_AGENT, BOT_INSTRUCTIONS };
+// redeploy 2026-12-17T16:08:27Z: JOBSMETRIX_GH_TOKEN added
