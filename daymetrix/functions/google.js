@@ -49,11 +49,26 @@ async function tokenFor(ctx) {
   if (!t) throw new Error('Google is not connected for this user. They can connect it in Settings.');
   return t;
 }
+// GMAIL_RATE_V1 (12/17/26): several bots read Gmail at 7:00 at once; Google answers
+// 429 "too many requests" when one account gets too many calls at the same moment.
+// Retry 429/5xx with backoff, and fetch messages a few at a time (see mapLimit).
 async function g(ctx, url, opts = {}) {
   const token = await tokenFor(ctx);
-  const r = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(opts.headers || {}) } });
-  if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 300)}`);
-  return r.status === 204 ? {} : r.json();
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(opts.headers || {}) } });
+    if (r.ok) return r.status === 204 ? {} : r.json();
+    if ((r.status === 429 || r.status >= 500) && attempt < 5) {
+      const ra = Number(r.headers.get('retry-after')) || 0;
+      await new Promise((res) => setTimeout(res, Math.max(ra * 1000, 800 * 2 ** attempt) + Math.random() * 400));
+      continue;
+    }
+    throw new Error(`${r.status}: ${(await r.text()).slice(0, 300)}`);
+  }
+}
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } }));
+  return out;
 }
 
 const GM = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -64,12 +79,12 @@ async function gmailSearch({ query = 'in:inbox', max = 20 }, ctx) {
   const list = await g(ctx, `${GM}/messages?${new URLSearchParams({ q: query, maxResults: String(n) })}`);
   const ids = (list.messages || []).map((m) => m.id);
   if (!ids.length) return 'No messages match.';
-  const rows = await Promise.all(ids.map(async (id) => {
+  const rows = await mapLimit(ids, 4, async (id) => {
     const m = await g(ctx, `${GM}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=List-Unsubscribe`);
     const unread = (m.labelIds || []).includes('UNREAD') ? ' [unread]' : '';
     const unsub = hdr(m, 'List-Unsubscribe') ? ' [has unsubscribe]' : '';
     return `- id ${id} | ${hdr(m, 'Date')} | From: ${hdr(m, 'From')} | ${hdr(m, 'Subject')}${unread}${unsub}\n  ${String(m.snippet || '').slice(0, 160)}`;
-  }));
+  });
   return `${rows.length} message(s)${list.nextPageToken ? ' (more exist; narrow the search)' : ''}:\n${rows.join('\n')}`;
 }
 
