@@ -117,6 +117,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="list" id="list"></div>
     <div class="bottom"><div class="in">
       <button class="sq" id="brainBtn" title="Shared brain">🧠</button>
+      <button class="sq" id="buildBtn" title="Build requests for Claude">🛠</button>
       <input class="search" id="search" placeholder="Search" autocomplete="off">
     </div></div>
   </div>
@@ -315,6 +316,35 @@ async function showBrain() {
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); }));
 }
 $('brainBtn').onclick = showBrain; $('brainLine').onclick = showBrain;
+// CREW_KNOWS_V1: shared brain gets an "add facts" box (one fact per line) so a
+// fact sheet can be pasted in once and every agent reads it.
+const _showBrainOld = showBrain;
+showBrain = async function () {
+  await _showBrainOld();
+  const box = document.createElement('div');
+  box.innerHTML = `<div style="margin:14px 0 6px;font-weight:700">Add facts</div>
+    <textarea id="factsIn" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:#1e1e1e;color:inherit;border:1px solid #333" placeholder="One fact per line. Every non-private agent reads these first."></textarea>
+    <button id="factsSave" style="margin-top:8px;padding:10px 16px;border-radius:10px;font-weight:700">Add to shared brain</button>`;
+  $('sheetIn').appendChild(box);
+  $('factsSave').onclick = async () => {
+    const lines = $('factsIn').value.split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean).slice(0, 100);
+    for (const text of lines) await db.collection(`users/${uid}/brain`).add({ text: text.slice(0, 1000), by: 'you', byName: 'You', at: firebase.firestore.FieldValue.serverTimestamp() });
+    toast(`${lines.length} fact${lines.length === 1 ? '' : 's'} added.`); showBrain();
+  };
+};
+$('brainBtn').onclick = () => showBrain(); $('brainLine').onclick = () => showBrain();
+async function showBuilds() {
+  const s = await db.collection(`users/${uid}/buildRequests`).orderBy('at', 'desc').limit(100).get();
+  sheet(`<h2>Build requests <button id="sheetClose" style="font-size:26px">×</button></h2>
+    <p style="color:var(--muted);font-size:14px;margin-top:0">Things your agents asked Claude to build. Copy one into your Claude chat, then mark it sent.</p>` +
+    (s.docs.map((d) => { const b = d.data(); return `<div class="fact"><div><b>${esc(b.title)}</b>${b.status === 'sent' ? ' <small>· sent</small>' : ''}<br><small>${esc(b.agentName || '')} · ${when(b.at)}</small><div style="white-space:pre-wrap;margin-top:6px">${esc(b.why || '')}${b.details ? '\n\n' + esc(b.details) : ''}</div>
+      <button data-copy="${d.id}" style="margin-top:6px">Copy</button> <button data-sent="${d.id}" style="margin-top:6px">Mark sent</button></div><button data-del="${d.id}">✕</button></div>`; }).join('') || '<div class="empty">No build requests yet.</div>'));
+  const byId = {}; s.docs.forEach((d) => (byId[d.id] = d.data()));
+  document.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { const x = byId[b.dataset.copy]; await navigator.clipboard.writeText(`DayMetrix build request from ${x.agentName}: ${x.title}\n\nWhy: ${x.why}\n\n${x.details || ''}`); toast('Copied.'); }));
+  document.querySelectorAll('[data-sent]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/buildRequests/${b.dataset.sent}`).update({ status: 'sent', doneAt: firebase.firestore.FieldValue.serverTimestamp() }); showBuilds(); }));
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/buildRequests/${b.dataset.del}`).delete(); b.closest('.fact').remove(); }));
+}
+$('buildBtn').onclick = showBuilds;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function chiParts(ms) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour, mm: +p.minute }; }
 function chiToUtc(y, m, d, hh, mm) { let g = Date.UTC(y, m - 1, d, hh, mm); for (let i = 0; i < 2; i++) { const p = chiParts(g); g += Date.UTC(y, m - 1, d, hh, mm) - Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm); } return g; }
