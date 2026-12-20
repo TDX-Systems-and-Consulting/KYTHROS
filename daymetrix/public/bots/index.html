@@ -145,6 +145,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <script src="/__/firebase/10.14.1/firebase-messaging-compat.js"></script>
 <script src="/__/firebase/10.14.1/firebase-functions-compat.js"></script>
 <script src="/config.js"></script>
+<script>
+// SAME_ORIGIN_AUTH_V1: sign in through this site's own /__/auth handler
+// (daymetrix.com or daymetrix.web.app) instead of daymetrix.firebaseapp.com.
+// Browsers block the cross-site handler when the crew runs inside DayMetrix.
+(function () {
+  var orig = firebase.initializeApp.bind(firebase);
+  firebase.initializeApp = function (cfg, name) {
+    if (cfg && /(^|\.)daymetrix\.com$|^daymetrix\.web\.app$/.test(location.hostname)) cfg = Object.assign({}, cfg, { authDomain: location.host });
+    return orig(cfg, name);
+  };
+})();
+</script>
 <script src="/__/firebase/init.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
