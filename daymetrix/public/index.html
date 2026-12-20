@@ -3,451 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#141414">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="DayMetrix">
-<link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <title>DayMetrix</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DayMetrix">
+<meta name="theme-color" content="#2a1640">
+<script>try{if(/[?&]google=/.test(location.search)){location.replace("/bots/"+location.search);}var t=localStorage.getItem("opsTheme");if(t==="blue")document.documentElement.setAttribute("data-ops-theme","blue");}catch(e){}</script>
 <style>
-:root{--bg:#141414;--panel:#1d1d1d;--line:#2a2a2a;--text:#f2f2f2;--muted:#8d8d8d;--accent:#3b82f6;--danger:#ef5350;--ok:#22c55e;color-scheme:dark}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-.app{max-width:640px;margin:0 auto;min-height:100%;position:relative}
-.hidden{display:none!important}
-/* top bar */
-.top{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px 4px}
-.circle{width:52px;height:52px;border-radius:50%;background:#2a2a2a;display:flex;align-items:center;justify-content:center;font-weight:600;color:#cfcfcf}
-.lead{text-align:center;cursor:pointer;position:relative}
-.lead .blob{width:112px;height:112px;margin:0 auto}.lead .av{justify-content:center}
-.lead .name{margin-top:8px;font-size:15px}
-.lead .dot{position:absolute;top:4px;right:calc(50% - 60px)}
-.brainline{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 2px;cursor:pointer}
-/* agent faces */
-.blob{position:relative;border-radius:46% 54% 50% 50%/52% 48% 52% 48%;display:flex;align-items:center;justify-content:center;gap:12%}
-.blob i{display:block;width:11%;height:30%;border-radius:20px;background:rgba(0,0,0,.72);transform:rotate(-16deg)}
-/* list */
-.list{padding:6px 0 110px}
-.group{color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:16px 22px 4px}
-.row{display:flex;gap:14px;align-items:center;padding:12px 20px;cursor:pointer}
-.row:active{background:#1b1b1b}
-.row .blob{width:56px;height:52px;flex:none}
-.row .meta{flex:1;min-width:0}
-.row .l1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.row .nm{font-size:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .tm{font-size:13px;color:var(--muted);white-space:nowrap}
-.row .l2{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px}
-.row .tx{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.udot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none}
-.lock{font-size:12px}
-/* bottom bar */
-.bottom{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
-.bottom .in{max-width:608px;margin:0 auto;display:flex;gap:10px}
-.sq{width:52px;height:52px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;font-size:22px;position:relative}
-.search{flex:1;height:52px;border-radius:26px;background:#262626;border:0;color:var(--text);padding:0 20px;font:inherit;font-size:17px}
-.badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:1px 6px}
-/* thread */
-.thread{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.thead{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);max-width:640px;width:100%;margin:0 auto}
-.thead .blob{width:40px;height:37px}
-.thead .t{flex:1;min-width:0}.thead .t b{display:block;font-size:17px}.thead .t span{font-size:12px;color:var(--muted)}
-.msgs{flex:1;overflow-y:auto;padding:14px 14px 8px;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.m{max-width:86%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;font-size:16px}
-.m.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
-.m.assistant{align-self:flex-start;background:var(--panel);border-bottom-left-radius:6px}
-.m.handoff{align-self:center;background:transparent;border:1px dashed #3a3a3a;color:#bdbdbd;font-size:14px;max-width:92%}
-.m.err{border:1px solid var(--danger)}
-.typing{color:var(--muted);font-size:14px;padding:0 4px}
-.compose{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
-.modeBtn{flex:none;width:44px;height:44px;border-radius:50%;background:#262626;border:0;color:#fde047;font-size:19px;cursor:pointer}.modeItem{display:block;width:100%;text-align:left;background:#1c1c20;border:1px solid #2c2c32;border-radius:14px;padding:12px 14px;margin:0 0 8px;color:var(--text);font:inherit;cursor:pointer}.modeItem small{display:block;color:var(--muted);margin-top:2px}
-.compose textarea{flex:1;resize:none;max-height:140px;min-height:44px;border-radius:22px;background:#262626;border:0;color:var(--text);padding:11px 16px;font:inherit}
-.send{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;font-size:20px;flex:none}
-/* sheets */
-.sheet{position:fixed;inset:0;background:var(--bg);z-index:6;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 10px) 16px 40px}
-.sheet .in{max-width:640px;margin:0 auto}
-.sheet h2{font-size:20px;margin:6px 0 12px;display:flex;justify-content:space-between;align-items:center}
-.card{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:10px}
-.card .k{font-size:12px;color:var(--muted)}
-.card pre{white-space:pre-wrap;font:inherit;font-size:14px;margin:8px 0 0;color:#ddd}
-.btns{display:flex;gap:8px;margin-top:10px}
-.btn{padding:9px 16px;border-radius:10px;background:#2c2c2c;font-weight:600}
-.btn.ok{background:var(--ok);color:#06210f}.btn.no{background:#3a1f1f;color:#ffb4b4}
-.fact{display:flex;gap:10px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
-.fact small{color:var(--muted)}
-/* login */
-.login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
-.login .blob{width:120px;height:120px}
-.login h1{margin:0;font-size:28px}
-.login p{margin:0;color:var(--muted)}
-.gbtn{background:#fff;color:#111;border-radius:12px;padding:13px 22px;font-weight:600}
-.empty{color:var(--muted);text-align:center;padding:30px 10px}
-.starters{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px;align-items:flex-start}
-.starter{background:transparent;border:1px solid rgba(120,150,220,.35);color:inherit;border-radius:16px;padding:9px 13px;font-size:14px;text-align:left;cursor:pointer;max-width:90%}
-.starter:active{opacity:.6}
+  :root {
+    --bg: #170d26; --card: #23153a; --card2: #2c1b48; --line: #45306a;
+    --text: #fbf3ff; --muted: #c4b0e0; --amber: #f472b6; --purple: #a855f7; --pink: #ec4899;
+    --modal-bg: #23153a; --input-bg: #1c1030;
+  }
+  /* OPS_THEMES_V1: purple/pink for the office manager login, JobsMetrix blue for everyone else */
+  html[data-ops-theme="blue"] {
+    --bg: #050e1c; --card: rgba(12,26,50,.95); --card2: rgba(17,34,65,.9); --line: rgba(110,145,210,.18);
+    --text: #eaf0fb; --muted: #7a8fab; --amber: #d97706; --purple: #d97706; --pink: #b45309;
+    --modal-bg: rgba(6,14,28,.99); --input-bg: rgba(7,17,33,.95);
+  }
+  html[data-ops-theme="blue"] body { background: radial-gradient(1200px 600px at 10% -10%, #0e2347 0%, var(--bg) 55%); }
+  html[data-ops-theme="blue"] header { background: rgba(10,22,45,.95); }
+  html[data-ops-theme="blue"] a { color: #4d8dff; }
+  html[data-ops-theme="blue"] .pill { background: rgba(77,141,255,.18); color: #bcd3ff; }
+  html[data-ops-theme="blue"] .logo { background: none; color: var(--text); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #3b1d5e 0%, var(--bg) 55%); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; min-height: 100vh; }
+  a { color: #f9a8d4; }
+  .muted, .small.muted { color: var(--muted); } .small { font-size: .82rem; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line);
+    background: rgba(35,21,58,.85); position: sticky; top: 0; z-index: 10; backdrop-filter: blur(8px); }
+  .logo { font-weight: 900; font-size: 1.15rem; letter-spacing: .02em;
+    background: linear-gradient(90deg, var(--purple), var(--pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--purple), var(--pink)); color: #fff; font-weight: 900; font-size: .78rem; letter-spacing: .04em; }
+  .who { margin-left: auto; font-size: .8rem; color: var(--muted); text-align: right; }
+  nav { display: flex; gap: 6px; padding: 10px 18px; flex-wrap: wrap; }
+  .kt-nav-item { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: .9rem; font-weight: 700; cursor: pointer; }
+  .kt-nav-item.active { background: linear-gradient(90deg, var(--purple), var(--pink)); border-color: transparent; color: #fff; }
+  main { padding: 6px 18px 40px; }
+  .kt-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .kt-card-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; }
+  .kt-card-head h3 { margin: 0; font-size: 1rem; }
+  .kt-stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .kt-stat-val { font-size: 1.35rem; font-weight: 900; } .kt-stat-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
+  .kt-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+  .kt-table th { text-align: left; color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .kt-table td { padding: 10px; border-bottom: 1px solid rgba(69,48,106,.5); vertical-align: top; }
+  .btn { border: 1px solid var(--line); background: var(--card2); color: var(--text); border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+  .btn.primary, .btn-amber { border: 0; background: linear-gradient(90deg, var(--purple), var(--pink)); color: #fff; border-radius: 10px; font-weight: 800; cursor: pointer; }
+  .btn-amber:disabled, .btn:disabled { opacity: .6; cursor: default; }
+  input, select, textarea { font: inherit; }
+  .field { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); }
+  .todo { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(69,48,106,.5); }
+  .todo:last-child { border-bottom: 0; }
+  .todo input[type=checkbox], .chk input { width: 22px; height: 22px; accent-color: var(--pink); flex: 0 0 auto; margin-top: 2px; }
+  .todo .t { font-weight: 700; } .todo .d { font-size: .8rem; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .todo.urgent { box-shadow: inset 4px 0 0 var(--pink); }
+  .chk { display: flex; gap: 10px; align-items: flex-start; padding: 8px 16px; font-size: .9rem; }
+  .chk.done span { text-decoration: line-through; color: var(--muted); }
+  .pill { font-size: .68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(168,85,247,.2); color: #e9d5ff; margin-left: 6px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } .kt-table { font-size: .78rem; } }
+  .dm-frame { width: 100%; height: calc(100vh - 140px); border: 1px solid var(--line); border-radius: 14px; background: #0b0b0b; }
+  #signin { max-width: 420px; margin: 12vh auto; text-align: center; padding: 30px; }
 </style>
-<script src="/avatars.js?v=7"></script>
-<script>document.write('<style>'+DM_AVATAR_CSS+'.av{flex:none;display:flex}</style>')</script>
 </head>
 <body>
-<div class="app">
-  <div id="login" class="login hidden">
-    <div class="av" style="display:flex;justify-content:center"><script>document.write(dmAvatar('life-ceo',{size:140,badge:false}))</script></div>
-    <h1>DayMetrix</h1>
-    <p>Your AI Crew, run by your Life CEO.</p>
-    <button class="gbtn" id="signin">Sign in with Google</button>
-    <p id="loginErr" style="color:var(--danger)"></p>
+  <header>
+    <div class="brand"><span class="mark">DM</span><span class="logo">DayMetrix</span></div>
+    <div class="small muted">your daily ops center</div>
+    <div class="who" id="who"></div>
+  </header>
+  <div id="signin" class="kt-card" style="display:none">
+    <div class="brand" style="justify-content:center;margin-bottom:10px"><span class="mark">DM</span><span class="logo" style="font-size:1.6rem">DayMetrix</span></div>
+    <div class="muted" style="margin-bottom:20px">Sign in with the same Google account you use for JobsMetrix.</div>
+    <button class="btn-amber" style="padding:12px 24px;font-size:1rem" onclick="opsSignIn()">Sign in with Google</button>
+    <div id="signinMsg" class="small" style="color:#fda4af;margin-top:14px"></div>
   </div>
-  <div id="noAccess" class="login hidden">
-    <h1>Almost there</h1>
-    <p id="noAccessMsg">This Google account doesn't have DayMetrix access yet.</p>
-    <a class="gbtn" href="/join" style="display:inline-block;text-decoration:none">Join the early-access list</a>
-    <p><button class="btn" id="naSignout">Use a different account</button></p>
+  <div id="app" style="display:none">
+    <nav>
+      <button class="kt-nav-item active" onclick="opsTab('today',this)">☀️ Today</button>
+      <button class="kt-nav-item" onclick="opsTab('bills',this)">💵 Bills to Pay</button>
+      <button class="kt-nav-item" onclick="opsTab('jobmoney',this)">📒 Job Money</button>
+      <button class="kt-nav-item dm-owner" onclick="opsTab('planner',this)" style="display:none">🗓️ Planner</button>
+      <button class="kt-nav-item dm-owner" onclick="opsTab('crew',this)" style="display:none">🤖 Crew</button>
+      <a class="kt-nav-item" href="https://jobsmetrix.com/" target="_blank" rel="noopener" style="text-decoration:none">↗ JobsMetrix</a>
+    </nav>
+    <main>
+      <div id="ktPageToday"></div>
+      <div id="ktPageBills" style="display:none"></div>
+      <div id="ktPageJobMoney" style="display:none"></div>
+      <div id="ktPagePlanner" style="display:none"></div>
+      <div id="ktPageCrew" style="display:none"></div>
+    </main>
   </div>
-
-  <div id="home" class="hidden">
-    <div class="top">
-      <button class="circle" id="me" title="Settings">TD</button>
-      <div class="lead" id="leadBox"></div>
-      <button class="circle" id="addBtn" title="Approvals" style="font-size:24px;position:relative">✓<span id="apprBadge" class="badge hidden"></span></button>
-    </div>
-    <div class="brainline" id="brainLine">🧠 <span id="brainTxt">Shared brain</span></div>
-    <div class="list" id="list"></div>
-    <div class="bottom"><div class="in">
-      <button class="sq" id="brainBtn" title="Shared brain">🧠</button>
-      <input class="search" id="search" placeholder="Search" autocomplete="off">
-    </div></div>
-  </div>
-
-  <div id="thread" class="thread hidden">
-    <div class="thead">
-      <button id="back" style="font-size:26px;padding:0 6px">‹</button>
-      <div id="tBlob"></div>
-      <div class="t"><b id="tName"></b><span id="tSub"></span></div>
-    </div>
-    <div class="msgs" id="msgs"></div>
-    <div class="compose">
-      <button class="modeBtn" id="modeBtn" aria-label="Thinking modes" title="Thinking modes">⚡</button>
-      <textarea id="box" rows="1" placeholder="Message"></textarea>
-      <button class="send" id="sendBtn" aria-label="Send">↑</button>
-    </div>
-  </div>
-
-  <div id="sheet" class="sheet hidden"><div class="in" id="sheetIn"></div></div>
-</div>
-
-<script src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
-<script src="/__/firebase/10.14.1/firebase-auth-compat.js"></script>
-<script src="/__/firebase/10.14.1/firebase-firestore-compat.js"></script>
-<script src="/__/firebase/10.14.1/firebase-messaging-compat.js"></script>
-<script src="/__/firebase/10.14.1/firebase-functions-compat.js"></script>
-<script src="/config.js"></script>
-<script src="/__/firebase/init.js"></script>
-<script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const auth = firebase.auth(), db = firebase.firestore(), fns = firebase.functions();
-const call = (name, data) => fns.httpsCallable(name)(data || {}).then((r) => r.data);
-let isAdmin = false, ownerAcct = false;
-let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0;
-
-function face(a, size) { return `<div class="av">${dmAvatar(a.id, { size: size || 56, typing: !!a.typing })}</div>`; }
-function when(ts) {
-  if (!ts || !ts.toDate) return '';
-  const d = ts.toDate(), now = new Date(), day = 864e5;
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (now - d < day * 2 && new Date(now - day).toDateString() === d.toDateString()) return 'Yesterday';
-  if (now - d < day * 6) return d.toLocaleDateString([], { weekday: 'long' });
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-$('signin').onclick = async () => {
-  $('loginErr').textContent = '';
-  try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
-  catch (e) { $('loginErr').textContent = e.message; }
-};
-$('naSignout').onclick = () => auth.signOut();
-auth.onAuthStateChanged(async (u) => {
-  uid = u ? u.uid : null;
-  $('login').classList.toggle('hidden', !!u);
-  $('noAccess').classList.add('hidden');
-  $('home').classList.add('hidden');
-  if (!u) return;
-  let p;
-  try { p = await call('provision'); }
-  catch (e) {
-    // If the check itself fails, fall back to the database rules (they are the real gate).
-    try { await db.collection(`users/${uid}/agents`).limit(1).get(); p = { access: true, admin: u.email === 'travis@jtxdgroup.com' }; }
-    catch (_) { p = { access: false, status: 'error', err: e.message }; }
-  }
-  if (!p.access) {
-    $('noAccessMsg').textContent = p.status === 'paused' ? 'Your DayMetrix access is paused. Contact your admin.' : p.status === 'error' ? `Couldn't check your access: ${p.err}` : `${u.email} doesn't have DayMetrix access yet.`;
-    $('noAccess').classList.remove('hidden');
-    return;
-  }
-  isAdmin = !!p.admin; ownerAcct = isAdmin;
-  $('home').classList.remove('hidden');
-  const gq = new URLSearchParams(location.search).get('google');
-  if (gq) { history.replaceState(null, '', '/'); setTimeout(() => { showSettings(); toast(gq === 'connected' ? 'Google connected.' : `Google connection ${gq}. Try again.`); }, 400); }
-  $('me').textContent = (u.displayName || 'TD').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  db.collection(`users/${uid}/agents`).onSnapshot((s) => {
-    agents = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => !a.archived);
-    renderHome();
-  }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; });
-  db.collection(`users/${uid}/approvals`).where('status', '==', 'pending').onSnapshot((s) => {
-    approvals = s.docs.map((d) => ({ id: d.id, ...d.data() }));
-    $('apprBadge').textContent = approvals.length; $('apprBadge').classList.toggle('hidden', !approvals.length);
-  });
-  db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1).onSnapshot((s) => {
-    const d = s.docs[0];
-    $('brainTxt').textContent = d ? `Shared brain · updated ${when(d.data().at)}` : 'Shared brain · empty';
-  });
-});
-
-function renderHome() {
-  const q = $('search').value.trim().toLowerCase();
-  const lead = agents.find((a) => a.lead) || agents[0];
-  $('leadBox').innerHTML = lead ? `${face(lead, 112)}<div class="name">${esc(lead.name)}</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
-  $('leadBox').onclick = () => lead && openThread(lead.id);
-  const rest = agents.filter((a) => a !== lead && !a.hidden && (!q || (a.name + ' ' + (a.lastText || '')).toLowerCase().includes(q)));
-  rest.sort((a, b) => ((b.lastAt && b.lastAt.toMillis()) || 0) - ((a.lastAt && a.lastAt.toMillis()) || 0) || (a.order || 0) - (b.order || 0));
-  if (!agents.length) { $('list').innerHTML = '<div class="empty">No agents yet. Your Crew is being set up.</div>'; return; }
-  $('list').innerHTML = rest.map((a) => `
-    <div class="row" data-id="${esc(a.id)}">
-      ${face(a, 58)}
-      <div class="meta">
-        <div class="l1"><span class="nm">${esc(a.name)}</span><span class="tm">${when(a.lastAt)}</span></div>
-        <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${a.typing ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
-      </div>
-    </div>`).join('');
-  document.querySelectorAll('.row').forEach((r) => (r.onclick = () => openThread(r.dataset.id)));
-}
-$('search').oninput = renderHome;
-
-function openThread(id) {
-  const a = agents.find((x) => x.id === id); if (!a) return;
-  openId = id;
-  $('thread').classList.remove('hidden');
-  $('tBlob').innerHTML = face(a, 42);
-  $('tName').textContent = a.name;
-  $('tSub').textContent = (a.private ? '🔒 Private · ' : '') + (a.lane || '');
-  db.doc(`users/${uid}/agents/${id}`).update({ unread: 0, handoff: false }).catch(() => {});
-  if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent();
-  let typing = false, list = [];
-  const draw = () => {
-    // WELCOME_V1 (Travis 12/17/26): a new bot greets you and shows what to ask, instead of a blank screen.
-    const starters = (Array.isArray(a.starters) && a.starters.length ? a.starters : [
-      'What can you do for me? Give me 5 examples in your lane.',
-      'Set up a routine for me: what should you do for me automatically each week?',
-      'Ask me 3 questions so you can help me better.',
-    ]).slice(0, 4);
-    const who = ((auth.currentUser && auth.currentUser.displayName) || '').split(' ')[0];
-    const welcome = `<div class="m assistant">Hi${who ? ' ' + esc(who) : ''}, I'm <b>${esc(a.name)}</b>. ${esc(a.lane || '')}${a.lane && !/[.!?]$/.test(a.lane) ? '.' : ''}<br><br>Ask me anything in my lane, or tell me something to do on a schedule ("every Monday at 8, send me…") and I'll set it up.</div>
-      <div class="starters">${starters.map((t) => `<button class="starter" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
-    $('msgs').innerHTML = (list.length ? '' : welcome) + list.map((m) =>
-      m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
-      m.role === 'handoff'
-        ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
-        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>`).join('')
-      + (typing ? '<div class="typing">typing…</div>' : '');
-    $('msgs').scrollTop = 1e9;
-    document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
-  };
-  unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
-  unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { typing = !!(s.data() || {}).typing; draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
-  setTimeout(() => $('box').focus(), 50);
-}
-$('back').onclick = () => { $('thread').classList.add('hidden'); openId = null; if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent(); };
-async function send() {
-  const t = $('box').value.trim(); if (!t || !openId) return;
-  $('box').value = ''; $('box').style.height = '';
-  await db.collection(`users/${uid}/agents/${openId}/messages`).add({ role: 'user', text: t, at: firebase.firestore.FieldValue.serverTimestamp() });
-  db.doc(`users/${uid}/agents/${openId}`).update({ lastText: 'You: ' + t.slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
-}
-$('sendBtn').onclick = send;
-const MODES_UI = [
-  ['Thinking Partner', 'Asks you the 3 questions that matter before answering'],
-  ['Ruthless Critic', 'Finds the 5 biggest weaknesses in your idea'],
-  ['Reverse Engineer', 'Works backward from the result to today\'s first step'],
-  ['Expert Simulator', 'A top-1% expert grades your approach'],
-  ['Decision Architect', 'Scored decision matrix and a clear pick'],
-  ['Opportunity Hunter', '10 overlooked opportunities and who pays'],
-  ['Learning Accelerator', 'Fastest learning plan, week by week'],
-  ['System Builder', 'Daily actions, triggers, checkpoints, tracking'],
-  ['Knowledge Extractor', 'Paste an article or transcript; get what to apply'],
-  ['Strategic Advisor', 'Leverage points, what to stop, next 3 moves'],
-  ['Funding Structure Check', 'Why funding gets denied and what to fix first', ['business-finance', 'life-ceo']],
-  ['Right Funding Product', 'Cards vs. line of credit vs. SBA vs. revenue-based', ['business-finance', 'life-ceo']],
-  ['Business Credit Builder', 'D-U-N-S, reporting vendors, business reports', ['business-finance', 'life-ceo', 'credit-coach']],
-  ['Lender Industry Check', 'NAICS risk and setup fixes underwriters like', ['business-finance', 'life-ceo']],
-  ['Higher Limits Plan', 'Why limits are low and what to change first', ['business-finance', 'life-ceo', 'credit-coach']],
-  ['Credit Dispute Plan', 'FCRA/FDCPA dispute plan, one bureau at a time', ['credit-coach']],
-];
-$('modeBtn').onclick = () => {
-  const list = MODES_UI.filter((m) => !m[2] || m[2].includes(openId));
-  sheet(`<h2>Thinking modes <button id="sheetClose" style="font-size:26px">×</button></h2><p style="color:var(--muted);margin:-4px 0 12px">Pick one, then type your question. This reply only.</p>` + list.map((m) => `<button class="modeItem" data-m="${esc(m[0])}"><b>${esc(m[0])}</b><small>${esc(m[1])}</small></button>`).join(''));
-  document.querySelectorAll('.modeItem').forEach((b) => b.onclick = () => {
-    const box = $('box'); box.value = `[Mode: ${b.dataset.m}] ` + box.value.replace(/^\s*\[Mode:[^\]]*\]\s*/i, '');
-    $('sheet').classList.add('hidden'); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
-  });
-};
-$('box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
-$('box').addEventListener('input', () => { $('box').style.height = ''; $('box').style.height = Math.min($('box').scrollHeight, 140) + 'px'; });
-
-function sheet(html) { $('sheetIn').innerHTML = html; $('sheet').classList.remove('hidden'); const c = $('sheetClose'); if (c) c.onclick = () => $('sheet').classList.add('hidden'); }
-$('addBtn').onclick = () => {
-  sheet(`<h2>Waiting on you <button id="sheetClose" style="font-size:26px">×</button></h2>` + (approvals.length ? approvals.map((p) => `
-    <div class="card"><div class="k">${esc(p.agentName)} · ${when(p.at)}</div><b>${esc(p.action)}</b><pre>${esc(p.details)}</pre>
-    <div class="btns"><button class="btn ok" data-a="${p.id}" data-v="approved">Approve</button><button class="btn no" data-a="${p.id}" data-v="denied">Deny</button></div></div>`).join('')
-    : '<div class="empty">Nothing waiting on you.</div>'));
-  document.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
-    await db.doc(`users/${uid}/approvals/${b.dataset.a}`).update({ status: b.dataset.v, decidedAt: firebase.firestore.FieldValue.serverTimestamp() });
-    b.closest('.card').remove();
-  }));
-};
-async function showBrain() {
-  const s = await db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(300).get();
-  sheet(`<h2>Shared brain <button id="sheetClose" style="font-size:26px">×</button></h2>
-    <p style="color:var(--muted);font-size:14px;margin-top:0">What every non-private agent knows. Tap ✕ to forget a fact.</p>` +
-    (s.docs.map((d) => `<div class="fact"><div>${esc(d.data().text)}<br><small>${esc(d.data().byName || '')} · ${when(d.data().at)}</small></div><button data-f="${d.id}">✕</button></div>`).join('') || '<div class="empty">Empty.</div>'));
-  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); }));
-}
-$('brainBtn').onclick = showBrain; $('brainLine').onclick = showBrain;
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-function chiParts(ms) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour, mm: +p.minute }; }
-function chiToUtc(y, m, d, hh, mm) { let g = Date.UTC(y, m - 1, d, hh, mm); for (let i = 0; i < 2; i++) { const p = chiParts(g); g += Date.UTC(y, m - 1, d, hh, mm) - Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm); } return g; }
-function nextRun(sc, after) { const [hh, mm] = String(sc.time || '07:00').split(':').map(Number); const s = chiParts(after); for (let i = 0; i < 400; i++) { const day = new Date(Date.UTC(s.y, s.m - 1, s.d + i)); const ok = sc.monthDay ? day.getUTCDate() === sc.monthDay : (sc.days || [0,1,2,3,4,5,6]).includes(day.getUTCDay()); if (!ok) continue; const t = chiToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hh, mm); if (t > after + 60000) return t; } return after + 864e5; }
-function schedText(sc) { const t = new Date(`2000-01-01T${sc.time}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (sc.monthDay) return `Monthly on the ${sc.monthDay} · ${t}`; const d = sc.days || []; const days = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DOW[x]).join(', '); return `${days} · ${t}`; }
-
-function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#262626;color:var(--text);padding:10px 16px;border-radius:14px;z-index:9;font-size:15px'; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
-async function showSettings() {
-  const [rs, us, gs] = await Promise.all([db.collection(`users/${uid}/routines`).get(), db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/settings/google`).get()]);
-  const gset = gs.data() || {};
-  const routines = rs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.schedule.time || '').localeCompare(b.schedule.time || ''));
-  const month = new Date().toISOString().slice(0, 7);
-  const u = ((us.data() || {}).usage || {})[month] || {};
-  const name = (id) => (agents.find((a) => a.id === id) || {}).name || id;
-  const pushOn = ('Notification' in window) && Notification.permission === 'granted';
-  sheet(`<h2>Settings <button id="sheetClose" style="font-size:26px">×</button></h2>
-  <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
-  ${isAdmin ? '<div class="card"><div class="k">Admin</div>Members, invites, usage and the waitlist.<div class="btns"><button class="btn ok" id="adminBtn">Open Admin</button></div></div>' : ''}
-  <div class="card"><div class="k">Google (Gmail + Calendar)</div>${ownerAcct ? 'Connected through your Google Workspace.' : gset.connected ? `Connected: ${esc(gset.email || '')}` : gset.brokenAt ? 'Disconnected by Google. Reconnect to keep email and calendar working.' : 'Not connected. Your Crew can\'t see your calendar or clean your inbox yet.'}
-    ${ownerAcct ? '' : `<div class="btns">${gset.connected ? '<button class="btn" id="gOff">Disconnect</button>' : '<button class="btn ok" id="gOn">Connect Google</button>'}</div><div class="k" id="gMsg" style="margin-top:6px">DayMetrix can read mail, archive junk and save drafts. It can never send or delete.</div>`}</div>
-  <div class="card"><div class="k">Notifications</div>${pushOn ? 'On for this device.' : 'Off on this device.'}
-    <div class="btns"><button class="btn ok" id="pushBtn">${pushOn ? 'Re-register this device' : 'Turn on notifications'}</button></div>
-    <div class="k" style="margin-top:8px">On iPhone, add DayMetrix to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
-  <div class="card"><div class="k">Claude usage this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
-    <div class="k">${Object.entries(u).filter(([k]) => k !== 'total').sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(name(k))} $${v.toFixed(2)}`).join(' · ')}</div></div>
-  <h2 style="font-size:17px">Routines</h2>
-  ${routines.map((r) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
-     <div><b>${esc(r.name)}</b><div class="k">${esc(name(r.agentId))} · ${esc(schedText(r.schedule))}${r.needs ? ' · needs ' + esc(r.needs) : ''}</div>
-     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div></div>
-     <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:6px">
-     <button class="btn ${r.enabled ? 'ok' : ''}" data-r="${r.id}" ${r.needs ? 'disabled title="Needs a connection first"' : ''}>${r.enabled ? 'On' : 'Off'}</button>
-     <button class="btn" data-run="${r.id}" title="Run now">▶</button></div></div></div>`).join('') || '<div class="empty">No routines yet.</div>'}
-  <button class="btn" id="signout" style="margin-top:12px">Sign out</button>
-  ${ownerAcct ? '' : `<div class="card" style="margin-top:18px"><div class="k">Delete my account</div>Erases your Crew, chats, notes and Google connection for good. Type DELETE to confirm.
-    <div class="btns"><input id="delTxt" autocomplete="off" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;width:120px"><button class="btn no" id="delBtn">Delete everything</button></div><div class="k" id="delMsg"></div></div>`}`);
-  $('signout').onclick = () => { auth.signOut(); $('sheet').classList.add('hidden'); };
-  if ($('adminBtn')) $('adminBtn').onclick = showAdmin;
-  if ($('gOn')) $('gOn').onclick = async () => {
-    $('gMsg').textContent = 'Opening Google…';
-    try { const r = await call('googleAuthUrl'); if (!r.ready) { $('gMsg').textContent = 'Google connect is still being set up. Check back soon.'; return; } location.href = r.url; }
-    catch (e) { $('gMsg').textContent = e.message; }
-  };
-  if ($('gOff')) $('gOff').onclick = async () => { await call('googleDisconnect'); showSettings(); };
-  if ($('delBtn')) $('delBtn').onclick = async () => {
-    if ($('delTxt').value !== 'DELETE') { $('delMsg').textContent = 'Type DELETE exactly.'; return; }
-    $('delMsg').textContent = 'Deleting…';
-    try { await call('deleteMyData', { confirm: 'DELETE' }); await auth.signOut(); location.href = '/'; } catch (e) { $('delMsg').textContent = e.message; }
-  };
-  $('pushBtn').onclick = enablePush;
-  document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = async () => {
-    const r = routines.find((x) => x.id === b.dataset.r); const on = !r.enabled;
-    await db.doc(`users/${uid}/routines/${r.id}`).update({ enabled: on, nextRunAt: on ? nextRun(r.schedule, Date.now()) : r.nextRunAt });
-    showSettings();
-  }));
-  document.querySelectorAll('[data-t]').forEach((i) => (i.onchange = async () => {
-    const r = routines.find((x) => x.id === i.dataset.t); const sc = { ...r.schedule, time: i.value };
-    await db.doc(`users/${uid}/routines/${r.id}`).update({ schedule: sc, nextRunAt: nextRun(sc, Date.now()) });
-    showSettings();
-  }));
-  document.querySelectorAll('[data-run]').forEach((b) => (b.onclick = async () => {
-    await db.doc(`users/${uid}/routines/${b.dataset.run}`).update({ nextRunAt: Date.now() - 1000, enabled: true });
-    b.textContent = '…'; setTimeout(() => b.textContent = '▶', 4000);
-  }));
-}
-$('me').onclick = showSettings;
-
-async function showAdmin() {
-  const month = new Date().toISOString().slice(0, 7);
-  const [ms, ws] = await Promise.all([db.collection('members').get(), db.collection('waitlist').orderBy('at', 'desc').limit(50).get()]);
-  const members = ms.docs.map((d) => ({ email: d.id, ...d.data() })).filter((m) => m.status !== 'removed');
-  const emails = new Set(ms.docs.map((d) => d.id));
-  const total = members.reduce((t, m) => t + (((m.usage || {})[month]) || 0), 0);
-  const inp = 'background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;min-width:0';
-  sheet(`<h2>Admin <button id="sheetClose" style="font-size:26px">×</button></h2>
-  <p class="k" style="color:var(--muted);margin-top:0">You see who has access and what they cost. You can't see inside anyone's Crew.</p>
-  <div class="card"><div class="k">Invite someone</div>
-    <div style="display:grid;gap:8px;margin-top:6px"><input id="invEmail" type="email" placeholder="Their Google email" style="${inp}"><input id="invName" placeholder="Name" style="${inp}">
-    <label class="k">Monthly limit $ <input id="invCap" type="number" value="50" min="0" style="${inp};width:80px"></label>
-    <button class="btn ok" id="invBtn">Give access</button><div class="k" id="invMsg"></div></div></div>
-  <div class="card"><div class="k">This month (est. Claude cost)</div><b>$${total.toFixed(2)}</b> across ${members.length} member(s)</div>
-  ${members.sort((a, b) => (a.role === 'admin' ? -1 : 0) - (b.role === 'admin' ? -1 : 0)).map((m) => {
-    const spent = ((m.usage || {})[month]) || 0, cap = m.monthlyCap == null ? 50 : m.monthlyCap, adm = m.role === 'admin';
-    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
-      <div style="min-width:0"><b>${esc(m.name || m.email)}</b>${adm ? ' · admin' : ''}<div class="k">${esc(m.email)}</div>
-      <div class="k">${m.status === 'active' ? (m.uid ? 'Active' : 'Invited, not signed in yet') : 'Paused'} · $${spent.toFixed(2)}${adm ? '' : ' of $' + cap} this month${m.lastActiveAt && m.lastActiveAt.toDate ? ' · last seen ' + when(m.lastActiveAt) : ''}</div></div>
-      ${adm ? '' : `<div class="btns" style="margin:0"><button class="btn" data-cap="${esc(m.email)}">Limit</button><button class="btn ${m.status === 'active' ? '' : 'ok'}" data-ps="${esc(m.email)}" data-to="${m.status === 'active' ? 'paused' : 'active'}">${m.status === 'active' ? 'Pause' : 'Resume'}</button><button class="btn no" data-rm="${esc(m.email)}">Remove</button></div>`}
-    </div></div>`; }).join('')}
-  <h2 style="font-size:17px">Waitlist</h2>
-  ${ws.docs.map((d) => { const w = d.data(); const e = String(w.email || '').toLowerCase(); return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div style="min-width:0"><b>${esc(w.name)}</b><div class="k">${esc(e)}${w.business ? ' · ' + esc(w.business) : ''}${w.phone ? ' · ' + esc(w.phone) : ''}</div></div>
-    ${emails.has(e) ? '<span class="k">Has access</span>' : `<button class="btn ok" data-wl="${esc(e)}" data-nm="${esc(w.name)}" data-id="${d.id}">Invite</button>`}</div></div>`; }).join('') || '<div class="empty">No signups yet.</div>'}`);
-  const invite = async (email, name, cap) => {
-    email = String(email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email.');
-    const ref = db.doc(`members/${email}`); const ex = await ref.get();
-    if (ex.exists) await ref.update({ status: 'active', name: name || ex.data().name || '', monthlyCap: cap });
-    else await ref.set({ name: name || '', status: 'active', role: 'member', monthlyCap: cap, invitedAt: firebase.firestore.FieldValue.serverTimestamp() });
-  };
-  $('invBtn').onclick = async () => {
-    try { await invite($('invEmail').value, $('invName').value.trim(), Math.max(0, +$('invCap').value || 0)); toast('Access given. Tell them to sign in at daymetrix.web.app with that Google account.'); showAdmin(); }
-    catch (e) { $('invMsg').textContent = e.message; }
-  };
-  document.querySelectorAll('[data-wl]').forEach((b) => (b.onclick = async () => {
-    try { await invite(b.dataset.wl, b.dataset.nm, 50); await db.doc(`waitlist/${b.dataset.id}`).update({ invitedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {}); toast('Invited.'); showAdmin(); } catch (e) { toast(e.message); }
-  }));
-  document.querySelectorAll('[data-ps]').forEach((b) => (b.onclick = async () => { await db.doc(`members/${b.dataset.ps}`).update({ status: b.dataset.to }); showAdmin(); }));
-  document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => {
-    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to remove'; return; }
-    await db.doc(`members/${b.dataset.rm}`).update({ status: 'removed' }); showAdmin();
-  }));
-  document.querySelectorAll('[data-cap]').forEach((b) => (b.onclick = () => {
-    const card = b.closest('.card'); if (card.querySelector('.capEdit')) return;
-    const d = document.createElement('div'); d.className = 'btns capEdit';
-    d.innerHTML = `<input type="number" min="0" value="50" style="${inp};width:90px"><button class="btn ok">Save limit</button>`;
-    card.appendChild(d);
-    d.querySelector('button').onclick = async () => { await db.doc(`members/${b.dataset.cap}`).update({ monthlyCap: Math.max(0, +d.querySelector('input').value || 0) }); showAdmin(); };
-  }));
-}
-
-const VAPID_KEY = window.DM_VAPID_KEY || '';
-async function enablePush() {
-  const out = $('pushMsg');
-  try {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) { out.textContent = 'This browser can\'t do notifications. On iPhone, open DayMetrix from the Home Screen icon.'; return; }
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { out.textContent = 'Notifications were not allowed.'; return; }
-    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-    const token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
-    await db.doc(`users/${uid}/settings/push`).set({ tokens: firebase.firestore.FieldValue.arrayUnion(token), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-    out.textContent = 'Notifications are on for this device.';
-  } catch (e) { out.textContent = 'Couldn\'t turn on notifications: ' + e.message; }
-}
-
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
-</script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
+  <script src="/app.js?v=202612201000"></script>
+  <script src="https://jobsmetrix.com/bills.js?v=202612201000"></script>
+  <script src="https://jobsmetrix.com/jobcash.js?v=202612201000"></script>
 </body>
 </html>

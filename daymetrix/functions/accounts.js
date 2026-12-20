@@ -165,7 +165,7 @@ exports.googleAuthUrl = onCall(async (req) => {
 });
 
 exports.googleCallback = onRequest({ secrets: [GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY] }, async (req, res) => {
-  const back = (q) => res.redirect(302, `${APP_URL}/?google=${q}`);
+  const back = (q) => res.redirect(302, `${APP_URL}/bots/?google=${q}`);
   try {
     const { code, state, error } = req.query;
     if (error || !code || !state || !/^[a-f0-9]{48}$/.test(String(state))) return back('cancelled');
