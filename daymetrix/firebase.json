@@ -69,7 +69,7 @@
         ]
       },
       {
-        "source": "/bots/**",
+        "source": "/jaxed/**",
         "headers": [
           {
             "key": "Cache-Control",
@@ -100,12 +100,19 @@
         "destination": "/join.html"
       },
       {
-        "source": "/bots/**",
-        "destination": "/bots/index.html"
+        "source": "/jaxed/**",
+        "destination": "/jaxed/index.html"
       },
       {
         "source": "**",
         "destination": "/index.html"
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/bots{,/**}",
+        "destination": "/jaxed/",
+        "type": 302
       }
     ]
   },

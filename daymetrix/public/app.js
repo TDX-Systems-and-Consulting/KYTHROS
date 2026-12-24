@@ -1,6 +1,6 @@
 // ============================================================
 // DAYMETRIX_OPS_V1 (Travis 12/20/26): DayMetrix, the daily ops center (was OpsMetrix).
-// Planner (plannerxd.com) and Crew (/bots/, the AI crew) are tabs for Travis only.
+// Planner (plannerxd.com) is a tab for Travis only. Jaxed (/jaxed/, the AI crew) is its own app, opened by one button.
 // A separate, simpler app on the SAME Firebase project, login and data as
 // JobsMetrix. Nothing is copied: to-dos, sub payments and vendor bills are
 // read and written in JobsMetrix's own collections, so a change here shows
@@ -160,7 +160,7 @@ conAuth.onAuthStateChanged(async user => {
     _lastTeamMemberList = allTeamMembers;
     currentUserTeamData = members[email.replace(/\./g, '_')] || null;
     currentUserRole = co.owner ? 'Owner' : (currentUserTeamData && currentUserTeamData.role) || '';
-    if (!canViewFinancialsTab()) { await conAuth.signOut(); showSignIn('The office tabs are for the office manager and owners. Your AI crew is at daymetrix.com/bots.'); return; }
+    if (!canViewFinancialsTab()) { await conAuth.signOut(); showSignIn('The office tabs are for the office manager and owners. Your AI crew is at daymetrix.com/jaxed.'); return; }
     await loadNotifyRouting();
     document.getElementById('who').innerHTML = `${esc(myName())}<br><span style="font-size:.7rem">${esc(currentUserRole)} · <a href="#" onclick="conAuth.signOut();return false">Sign out</a></span>`;
     if (DM_OWNER_EMAILS.has(email)) document.querySelectorAll('.dm-owner').forEach(b => b.style.display = '');
@@ -190,16 +190,14 @@ function opsTab(key, btn) {
   document.getElementById('ktPageBills').style.display = key === 'bills' ? '' : 'none';
   document.getElementById('ktPageJobMoney').style.display = key === 'jobmoney' ? '' : 'none';
   document.getElementById('ktPagePlanner').style.display = key === 'planner' ? '' : 'none';
-  document.getElementById('ktPageCrew').style.display = key === 'crew' ? '' : 'none';
   if (key === 'planner') dmFrame('ktPagePlanner', 'https://plannerxd.com/');
-  if (key === 'crew') dmFrame('ktPageCrew', '/bots/');
   if (key === 'jobmoney' && typeof renderJobMoney === 'function') renderJobMoney();
   if (key === 'bills' && typeof renderBillsToPay === 'function') renderBillsToPay();
   if (key === 'today') renderToday();
 }
 // bills.js looks for a menu item whose onclick names 'bills' for its badge.
-// Planner and Crew keep their own sign-in inside the frame (each has its own
-// Firebase project); they load once and stay loaded while you switch tabs.
+// Planner keeps its own sign-in inside the frame (it has its own Firebase
+// project); it loads once and stays loaded while you switch tabs.
 const DM_OWNER_EMAILS = new Set(['travis@7pillarsgroup.org']);
 function dmFrame(pageId, src) {
   const page = document.getElementById(pageId);

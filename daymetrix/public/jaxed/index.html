@@ -6,10 +6,11 @@
 <meta name="theme-color" content="#141414">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="DayMetrix">
-<link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
-<title>DayMetrix</title>
+<meta name="apple-mobile-web-app-title" content="Jaxed">
+<link rel="manifest" href="/jaxed/manifest.json">
+<link rel="icon" href="/jaxed/icon-192.png">
+<link rel="apple-touch-icon" href="/jaxed/icon-192.png">
+<title>Jaxed</title>
 <style>
 :root{--bg:#141414;--panel:#1d1d1d;--line:#2a2a2a;--text:#f2f2f2;--muted:#8d8d8d;--accent:#3b82f6;--danger:#ef5350;--ok:#22c55e;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -25,6 +26,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .lead .blob{width:112px;height:112px;margin:0 auto}.lead .av{justify-content:center}
 .lead .name{margin-top:8px;font-size:15px}
 .lead .dot{position:absolute;top:4px;right:calc(50% - 60px)}
+.lead .star{color:#fbbf24}.lead .av img{border-radius:32px!important}
+.meRow{display:flex;gap:14px;align-items:center;padding:18px 20px 6px;margin-top:10px;border-top:1px solid var(--line);width:100%;text-align:left}.meRow .circle{width:44px;height:44px;flex:none}.meRow b{display:block;font-size:17px}.meRow small{color:var(--muted)}
+.pickRow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.pickRow img{width:52px;height:52px;border-radius:12px;flex:none}.pickRow .n{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.pickRow select{background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:9px;font:inherit;font-size:14px;max-width:52%}.pickRow select.none{color:#fbbf24}
 .brainline{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 2px;cursor:pointer}
 /* agent faces */
 .blob{position:relative;border-radius:46% 54% 50% 50%/52% 48% 52% 48%;display:flex;align-items:center;justify-content:center;gap:12%}
@@ -88,21 +92,21 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .starter{background:transparent;border:1px solid rgba(120,150,220,.35);color:inherit;border-radius:16px;padding:9px 13px;font-size:14px;text-align:left;cursor:pointer;max-width:90%}
 .starter:active{opacity:.6}
 </style>
-<script src="/avatars.js?v=7"></script>
+<script src="/avatars.js?v=8"></script>
 <script>document.write('<style>'+DM_AVATAR_CSS+'.av{flex:none;display:flex}</style>')</script>
 </head>
 <body>
 <div class="app">
   <div id="login" class="login hidden">
-    <div class="av" style="display:flex;justify-content:center"><script>document.write(dmAvatar('life-ceo',{size:140,badge:false}))</script></div>
-    <h1>DayMetrix</h1>
-    <p>Your AI Crew, run by your Life CEO.</p>
+    <div class="av" style="display:flex;justify-content:center"><script>document.write('<img src="/jaxed/icon-512.png" width="120" height="120" alt="" style="border-radius:28px">')</script></div>
+    <h1>Jaxed</h1>
+    <p>Meet the Jaxed Crew, run by your Life CEO.</p>
     <button class="gbtn" id="signin">Sign in with Google</button>
     <p id="loginErr" style="color:var(--danger)"></p>
   </div>
   <div id="noAccess" class="login hidden">
     <h1>Almost there</h1>
-    <p id="noAccessMsg">This Google account doesn't have DayMetrix access yet.</p>
+    <p id="noAccessMsg">This Google account doesn't have Jaxed access yet.</p>
     <a class="gbtn" href="/join" style="display:inline-block;text-decoration:none">Join the early-access list</a>
     <p><button class="btn" id="naSignout">Use a different account</button></p>
   </div>
@@ -126,7 +130,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <div id="thread" class="thread hidden">
     <div class="thead">
       <button id="back" style="font-size:26px;padding:0 6px">‹</button>
-      <div id="tBlob"></div>
+      <button id="tBlob" title="Change photo" aria-label="Change this bot's photo"></button>
       <div class="t"><b id="tName"></b><span id="tSub"></span></div>
     </div>
     <div class="msgs" id="msgs"></div>
@@ -188,6 +192,7 @@ auth.onAuthStateChanged(async (u) => {
   $('login').classList.toggle('hidden', !!u);
   $('noAccess').classList.add('hidden');
   $('home').classList.add('hidden');
+  dmSetPhotos({}); agents = [];
   if (!u) return;
   let p;
   try { p = await call('provision'); }
@@ -197,19 +202,24 @@ auth.onAuthStateChanged(async (u) => {
     catch (_) { p = { access: false, status: 'error', err: e.message }; }
   }
   if (!p.access) {
-    $('noAccessMsg').textContent = p.status === 'paused' ? 'Your DayMetrix access is paused. Contact your admin.' : p.status === 'error' ? `Couldn't check your access: ${p.err}` : `${u.email} doesn't have DayMetrix access yet.`;
+    $('noAccessMsg').textContent = p.status === 'paused' ? 'Your Jaxed access is paused. Contact your admin.' : p.status === 'error' ? `Couldn't check your access: ${p.err}` : `${u.email} doesn't have Jaxed access yet.`;
     $('noAccess').classList.remove('hidden');
     return;
   }
   isAdmin = !!p.admin; ownerAcct = isAdmin;
   $('home').classList.remove('hidden');
   const gq = new URLSearchParams(location.search).get('google');
-  if (gq) { history.replaceState(null, '', '/bots/'); setTimeout(() => { showSettings(); toast(gq === 'connected' ? 'Google connected.' : `Google connection ${gq}. Try again.`); }, 400); }
+  if (gq) { history.replaceState(null, '', '/jaxed/'); setTimeout(() => { showSettings(); toast(gq === 'connected' ? 'Google connected.' : `Google connection ${gq}. Try again.`); }, 400); }
   $('me').textContent = (u.displayName || 'TD').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   db.collection(`users/${uid}/agents`).onSnapshot((s) => {
     agents = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => !a.archived);
     renderHome();
   }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; });
+  db.collection(`users/${uid}/avatars`).onSnapshot((s) => {
+    dmSetPhotos(Object.fromEntries(s.docs.map((d) => [d.id, d.data().data])));
+    if (agents.length) renderHome();
+    const a = openId && agents.find((x) => x.id === openId); if (a) $('tBlob').innerHTML = face(a, 42);
+  }, () => {});
   db.collection(`users/${uid}/approvals`).where('status', '==', 'pending').onSnapshot((s) => {
     approvals = s.docs.map((d) => ({ id: d.id, ...d.data() }));
     $('apprBadge').textContent = approvals.length; $('apprBadge').classList.toggle('hidden', !approvals.length);
@@ -220,13 +230,21 @@ auth.onAuthStateChanged(async (u) => {
   });
 });
 
+// CREW_ORDER_V1 (Travis 12/24/26): the list keeps one fixed order (his Grok Bots order)
+// instead of jumping around by latest message. Bots not named here come after, by their own order.
+const CREW_ORDER = ['life-ceo', 're-license', 'jtxd-marketing', 'marketing', 'business-finance', 'office-manager', 'bible-study', 'inbox-cleaner', 're-investor', 'credit-coach', 'budget', 'trading-desk', 'liquor-murders', 'ink-method', 'weight', 'jobsmetrix-bot'];
+const crewPos = (a) => { const i = CREW_ORDER.indexOf(a.id); return i < 0 ? 99 : i; };
+function meRow() {
+  const u = auth.currentUser; if (!u || $('search').value.trim()) return '';
+  return `<button class="meRow" id="meRow"><span class="circle">${esc($('me').textContent)}</span><span><b>${esc(u.displayName || u.email)}</b><small>Settings</small></span></button>`;
+}
 function renderHome() {
   const q = $('search').value.trim().toLowerCase();
   const lead = agents.find((a) => a.lead) || agents[0];
-  $('leadBox').innerHTML = lead ? `${face(lead, 112)}<div class="name">${esc(lead.name)}</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
+  $('leadBox').innerHTML = lead ? `${face(lead, 132)}<div class="name"><span class="star" aria-label="Pinned">★</span> <b>${esc(lead.name)}</b> · Daily Driver</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
   $('leadBox').onclick = () => lead && openThread(lead.id);
   const rest = agents.filter((a) => a !== lead && !a.hidden && (!q || (a.name + ' ' + (a.lastText || '')).toLowerCase().includes(q)));
-  rest.sort((a, b) => ((b.lastAt && b.lastAt.toMillis()) || 0) - ((a.lastAt && a.lastAt.toMillis()) || 0) || (a.order || 0) - (b.order || 0));
+  rest.sort((a, b) => crewPos(a) - crewPos(b) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
   if (!agents.length) { $('list').innerHTML = '<div class="empty">No agents yet. Your Crew is being set up.</div>'; return; }
   $('list').innerHTML = rest.map((a) => `
     <div class="row" data-id="${esc(a.id)}">
@@ -235,7 +253,8 @@ function renderHome() {
         <div class="l1"><span class="nm">${esc(a.name)}</span><span class="tm">${when(a.lastAt)}</span></div>
         <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${a.typing ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
       </div>
-    </div>`).join('');
+    </div>`).join('') + meRow();
+  if ($('meRow')) $('meRow').onclick = showSettings;
   document.querySelectorAll('.row').forEach((r) => (r.onclick = () => openThread(r.dataset.id)));
 }
 $('search').oninput = renderHome;
@@ -354,7 +373,7 @@ async function showBuilds() {
     (s.docs.map((d) => { const b = d.data(); return `<div class="fact"><div><b>${esc(b.title)}</b>${b.status === 'sent' ? ' <small>· sent</small>' : ''}<br><small>${esc(b.agentName || '')} · ${when(b.at)}</small><div style="white-space:pre-wrap;margin-top:6px">${esc(b.why || '')}${b.details ? '\n\n' + esc(b.details) : ''}</div>
       <button data-copy="${d.id}" style="margin-top:6px">Copy</button> <button data-sent="${d.id}" style="margin-top:6px">Mark sent</button></div><button data-del="${d.id}">✕</button></div>`; }).join('') || '<div class="empty">No build requests yet.</div>'));
   const byId = {}; s.docs.forEach((d) => (byId[d.id] = d.data()));
-  document.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { const x = byId[b.dataset.copy]; await navigator.clipboard.writeText(`DayMetrix build request from ${x.agentName}: ${x.title}\n\nWhy: ${x.why}\n\n${x.details || ''}`); toast('Copied.'); }));
+  document.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { const x = byId[b.dataset.copy]; await navigator.clipboard.writeText(`Jaxed build request from ${x.agentName}: ${x.title}\n\nWhy: ${x.why}\n\n${x.details || ''}`); toast('Copied.'); }));
   document.querySelectorAll('[data-sent]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/buildRequests/${b.dataset.sent}`).update({ status: 'sent', doneAt: firebase.firestore.FieldValue.serverTimestamp() }); showBuilds(); }));
   document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/buildRequests/${b.dataset.del}`).delete(); b.closest('.fact').remove(); }));
 }
@@ -379,10 +398,11 @@ async function showSettings() {
   <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
   ${isAdmin ? '<div class="card"><div class="k">Admin</div>Members, invites, usage and the waitlist.<div class="btns"><button class="btn ok" id="adminBtn">Open Admin</button></div></div>' : ''}
   <div class="card"><div class="k">Google (Gmail + Calendar)</div>${ownerAcct ? 'Connected through your Google Workspace.' : gset.connected ? `Connected: ${esc(gset.email || '')}` : gset.brokenAt ? 'Disconnected by Google. Reconnect to keep email and calendar working.' : 'Not connected. Your Crew can\'t see your calendar or clean your inbox yet.'}
-    ${ownerAcct ? '' : `<div class="btns">${gset.connected ? '<button class="btn" id="gOff">Disconnect</button>' : '<button class="btn ok" id="gOn">Connect Google</button>'}</div><div class="k" id="gMsg" style="margin-top:6px">DayMetrix can read mail, archive junk and save drafts. It can never send or delete.</div>`}</div>
+    ${ownerAcct ? '' : `<div class="btns">${gset.connected ? '<button class="btn" id="gOff">Disconnect</button>' : '<button class="btn ok" id="gOn">Connect Google</button>'}</div><div class="k" id="gMsg" style="margin-top:6px">Jaxed can read mail, archive junk and save drafts. It can never send or delete.</div>`}</div>
+  <div class="card"><div class="k">Crew photos</div>Private to your sign-in. Pick your photos (or a zip of them) and they're matched to your Crew by file name.<div class="btns"><button class="btn ok" id="phBtn">Add photos</button></div></div>
   <div class="card"><div class="k">Notifications</div>${pushOn ? 'On for this device.' : 'Off on this device.'}
     <div class="btns"><button class="btn ok" id="pushBtn">${pushOn ? 'Re-register this device' : 'Turn on notifications'}</button></div>
-    <div class="k" style="margin-top:8px">On iPhone, add DayMetrix to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
+    <div class="k" style="margin-top:8px">On iPhone, add Jaxed to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
   <div class="card"><div class="k">Claude usage this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
     <div class="k">${Object.entries(u).filter(([k]) => k !== 'total').sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(name(k))} $${v.toFixed(2)}`).join(' · ')}</div></div>
   <h2 style="font-size:17px">Routines</h2>
@@ -406,8 +426,9 @@ async function showSettings() {
   if ($('delBtn')) $('delBtn').onclick = async () => {
     if ($('delTxt').value !== 'DELETE') { $('delMsg').textContent = 'Type DELETE exactly.'; return; }
     $('delMsg').textContent = 'Deleting…';
-    try { await call('deleteMyData', { confirm: 'DELETE' }); await auth.signOut(); location.href = '/bots/'; } catch (e) { $('delMsg').textContent = e.message; }
+    try { await call('deleteMyData', { confirm: 'DELETE' }); await auth.signOut(); location.href = '/jaxed/'; } catch (e) { $('delMsg').textContent = e.message; }
   };
+  $('phBtn').onclick = () => pickPhotos(null);
   $('pushBtn').onclick = enablePush;
   document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = async () => {
     const r = routines.find((x) => x.id === b.dataset.r); const on = !r.enabled;
@@ -458,7 +479,7 @@ async function showAdmin() {
     else await ref.set({ name: name || '', status: 'active', role: 'member', monthlyCap: cap, invitedAt: firebase.firestore.FieldValue.serverTimestamp() });
   };
   $('invBtn').onclick = async () => {
-    try { await invite($('invEmail').value, $('invName').value.trim(), Math.max(0, +$('invCap').value || 0)); toast('Access given. Tell them to sign in at daymetrix.web.app with that Google account.'); showAdmin(); }
+    try { await invite($('invEmail').value, $('invName').value.trim(), Math.max(0, +$('invCap').value || 0)); toast('Access given. Tell them to sign in at daymetrix.com/jaxed with that Google account.'); showAdmin(); }
     catch (e) { $('invMsg').textContent = e.message; }
   };
   document.querySelectorAll('[data-wl]').forEach((b) => (b.onclick = async () => {
@@ -482,7 +503,7 @@ const VAPID_KEY = window.DM_VAPID_KEY || '';
 async function enablePush() {
   const out = $('pushMsg');
   try {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) { out.textContent = 'This browser can\'t do notifications. On iPhone, open DayMetrix from the Home Screen icon.'; return; }
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) { out.textContent = 'This browser can\'t do notifications. On iPhone, open Jaxed from the Home Screen icon.'; return; }
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { out.textContent = 'Notifications were not allowed.'; return; }
     const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
@@ -495,5 +516,6 @@ async function enablePush() {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
 <script src="/pages.js?v=1"></script>
+<script src="/jaxed/photos.js?v=1"></script>
 </body>
 </html>

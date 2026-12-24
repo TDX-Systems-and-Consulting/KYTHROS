@@ -1,7 +1,7 @@
 {
   "name": "DayMetrix",
   "short_name": "DayMetrix",
-  "description": "Your daily ops center: the office, your planner and your AI crew.",
+  "description": "Your daily ops center: the office, your planner and your day.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

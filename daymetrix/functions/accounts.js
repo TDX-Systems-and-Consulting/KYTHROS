@@ -46,7 +46,7 @@ async function emailOf(uid) {
 async function canRun(uid) {
   const email = await emailOf(uid);
   const m = await memberFor(email);
-  if (!m || m.status !== 'active') return { ok: false, reason: 'Your DayMetrix access is paused. Contact your admin.', member: m };
+  if (!m || m.status !== 'active') return { ok: false, reason: 'Your Jaxed access is paused. Contact your admin.', member: m };
   const cap = m.monthlyCap == null ? DEFAULT_MONTHLY_CAP : m.monthlyCap;
   const spent = ((m.usage || {})[monthKey()] || 0);
   if (!isAdminEmail(email) && cap > 0 && spent >= cap) return { ok: false, reason: `This month's usage limit ($${cap}) is reached. It resets on the 1st, or your admin can raise it.`, member: m };
@@ -131,7 +131,7 @@ exports.provision = onCall(async (req) => {
     const batch = db().batch();
     for (const ag of STARTER_AGENTS) { const { id, ...rest } = ag; batch.set(db().doc(`users/${uid}/agents/${id}`), { ...rest, lastText: rest.lane, lastAt: FieldValue.serverTimestamp() }); }
     for (const r of STARTER_ROUTINES) { const { id, ...rest } = r; batch.set(db().doc(`users/${uid}/routines/${id}`), { ...rest, nextRunAt: nextRunAfter(rest.schedule, Date.now()) }); }
-    batch.set(db().doc(`users/${uid}/agents/life-ceo/messages/welcome`), { role: 'assistant', text: `Welcome to DayMetrix, ${profile.firstName}. I'm your Life CEO. Tell me about your work, your family and what a great week looks like, and I'll get the Crew set up around it. Tip: connect Google in Settings so we can see your calendar and keep your inbox clean.`, at: FieldValue.serverTimestamp() });
+    batch.set(db().doc(`users/${uid}/agents/life-ceo/messages/welcome`), { role: 'assistant', text: `Welcome to Jaxed, ${profile.firstName}. I'm your Life CEO. Tell me about your work, your family and what a great week looks like, and I'll get the Crew set up around it. Tip: connect Google in Settings so we can see your calendar and keep your inbox clean.`, at: FieldValue.serverTimestamp() });
     await batch.commit();
     created = true;
   }
@@ -165,7 +165,7 @@ exports.googleAuthUrl = onCall(async (req) => {
 });
 
 exports.googleCallback = onRequest({ secrets: [GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY] }, async (req, res) => {
-  const back = (q) => res.redirect(302, `${APP_URL}/bots/?google=${q}`);
+  const back = (q) => res.redirect(302, `${APP_URL}/jaxed/?google=${q}`);
   try {
     const { code, state, error } = req.query;
     if (error || !code || !state || !/^[a-f0-9]{48}$/.test(String(state))) return back('cancelled');

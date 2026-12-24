@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DayMetrix">
 <meta name="theme-color" content="#2a1640">
-<script>try{if(/[?&]google=/.test(location.search)){location.replace("/bots/"+location.search);}var t=localStorage.getItem("dmTheme")||localStorage.getItem("opsTheme");if(t==="blue"||t==="black"||t==="light")document.documentElement.setAttribute("data-ops-theme",t);}catch(e){}</script>
+<script>try{if(/[?&]google=/.test(location.search)){location.replace("/jaxed/"+location.search);}var t=localStorage.getItem("dmTheme")||localStorage.getItem("opsTheme");if(t==="blue"||t==="black"||t==="light")document.documentElement.setAttribute("data-ops-theme",t);}catch(e){}</script>
 <style>
   :root {
     --bg: #170d26; --card: #23153a; --card2: #2c1b48; --line: #45306a;
@@ -152,7 +152,7 @@
       <button class="kt-nav-item dm-office" onclick="opsTab('bills',this)">💵 Bills to Pay</button>
       <button class="kt-nav-item dm-office" onclick="opsTab('jobmoney',this)">📒 Job Money</button>
       <button class="kt-nav-item dm-owner" onclick="opsTab('planner',this)" style="display:none">🗓️ Planner</button>
-      <button class="kt-nav-item dm-owner" onclick="opsTab('crew',this)" style="display:none">🤖 Crew</button>
+      <a class="kt-nav-item dm-owner" id="jaxedBtn" href="/jaxed/" target="jaxed" style="display:none;text-decoration:none"><img src="/jaxed/icon-192.png" alt="" width="18" height="18" style="border-radius:5px"> Jaxed</a>
       <a class="kt-nav-item" href="https://jobsmetrix.com/" target="_blank" rel="noopener" style="text-decoration:none">↗ JobsMetrix</a>
     </nav>
     <main>
@@ -160,7 +160,6 @@
       <div id="ktPageBills" style="display:none"></div>
       <div id="ktPageJobMoney" style="display:none"></div>
       <div id="ktPagePlanner" style="display:none"></div>
-      <div id="ktPageCrew" style="display:none"></div>
     </main>
   </div>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -168,7 +167,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
-  <script src="/app.js?v=202612241230"></script>
+  <script src="/app.js?v=202612241700"></script>
   <script src="https://jobsmetrix.com/bills.js?v=202612201000"></script>
   <script src="https://jobsmetrix.com/jobcash.js?v=202612201000"></script>
 </body>

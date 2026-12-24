@@ -55,6 +55,18 @@ await t('jason CANNOT add odd fields to a day', assertFails(J.doc(day).set({ rol
 await t('jason adds a log row', assertSucceeds(J.doc('users/jason/pages/p1/entries/e1').set({ block: 'b', day: '2026-12-23', values: { n: 1 }, at: 1 })));
 await t('jason deletes own log row', assertSucceeds(J.doc('users/jason/pages/p1/entries/e1').delete()));
 await t('stranger CANNOT tap', assertFails(R.doc('users/rando/pages/p/days/all').set({ counts: { a: 1 } })));
+const jpg = 'data:image/jpeg;base64,' + 'A'.repeat(90000);
+await t('jason saves own bot photo', assertSucceeds(J.doc('users/jason/avatars/budget').set({ data: jpg, at: 1 })));
+await t('jason reads own bot photos', assertSucceeds(J.collection('users/jason/avatars').get()));
+await t('travis (admin) CANNOT read jason photos', assertFails(T.collection('users/jason/avatars').get()));
+await t('jason CANNOT read travis photos', assertFails(J.collection('users/travis/avatars').get()));
+await t('stranger CANNOT read travis photos', assertFails(R.collection('users/travis/avatars').get()));
+await t('signed-out CANNOT read travis photos', assertFails(env.unauthenticatedContext().firestore().collection('users/travis/avatars').get()));
+await t('jason CANNOT put a photo in travis', assertFails(J.doc('users/travis/avatars/budget').set({ data: jpg, at: 1 })));
+await t('photo must be a JPEG', assertFails(J.doc('users/jason/avatars/x').set({ data: 'data:image/svg+xml;base64,AAAA', at: 1 })));
+await t('photo CANNOT be huge', assertFails(J.doc('users/jason/avatars/x').set({ data: 'data:image/jpeg;base64,' + 'A'.repeat(500000), at: 1 })));
+await t('photo CANNOT carry extra fields', assertFails(J.doc('users/jason/avatars/x').set({ data: jpg, at: 1, public: true })));
+await t('jason removes own photo', assertSucceeds(J.doc('users/jason/avatars/budget').delete()));
 await t('admin pauses jason', assertSucceeds(T.doc('members/jason@x.com').update({ status: 'paused' })));
 await t('jason paused now blocked', assertFails(J.doc('users/jason/agents/a').get()));
 await t('admin CANNOT edit usage', assertFails(T.doc('members/new@x.com').update({ usage: {} })));
