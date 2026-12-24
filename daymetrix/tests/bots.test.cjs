@@ -7,9 +7,10 @@ const users = { t: 'travis@jtxdgroup.com', m: 'member@x.com' };
 const admin = { initializeApp() {}, firestore, auth: () => ({ getUser: async (u) => ({ email: users[u], displayName: u === 't' ? 'Travis D' : 'Mo M' }) }), messaging: () => ({}) };
 const secret = () => ({ value: () => 'x' });
 const fakes = { 'firebase-admin': admin, 'firebase-functions': { logger: { error() {}, info() {}, warn() {} } }, 'firebase-functions/params': { defineSecret: secret },
-  'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
+  'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
   'firebase-functions/v2/https': { onCall: (a, b) => b || a, onRequest: (a, b) => b || a, HttpsError: Error } };
 const load = Module._load; Module._load = function (id, ...r) { return fakes[id] || load.call(this, id, ...r); };
+process.env.DM_RETRY_MS = '1';
 const F = path.join(__dirname, '../functions/');
 const server = require(F + 'index.js'), P = require(F + 'pages.js'), M = require(F + 'models.js');
 
@@ -87,7 +88,7 @@ test('everyone else stays on Sonnet with the old settings, including a customer\
 test('a thinking mode asks Opus for more effort', async () => { await talk('t', 'life-ceo', '[Mode: Strategic Advisor] what next?', [say('x')]); assert.equal(calls[0].output_config.effort, 'high'); });
 test('if Opus is refused, it answers on Sonnet; if the API is down, it says so once', async () => {
   const m = await talk('t', 'life-ceo', 'hi', [{ status: 400 }, say('still here')]); assert.equal(m.text, 'still here'); assert.equal(calls[1].model, 'claude-sonnet-5-5'); assert.equal(calls[1].thinking, undefined);
-  const e = await talk('t', 'life-ceo', 'hi', [{ status: 529 }]); assert.equal(e.error, true);
+  const e = await talk('t', 'life-ceo', 'hi', [{ status: 529 }, { status: 529 }, { status: 529 }]); assert.equal(e.error, true); assert.match(e.text, /too busy/);
 });
 test('running out of room is said plainly, not shown as Done', async () => { const m = await talk('t', 'life-ceo', 'hi', [{ stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '', signature: 's' }] }]); assert.match(m.text, /ran out of room/); });
 test('cost uses the right price for each model', () => {

@@ -27,6 +27,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .lead .name{margin-top:8px;font-size:15px}
 .lead .dot{position:absolute;top:4px;right:calc(50% - 60px)}
 .lead .star{color:#fbbf24}.lead .av img{border-radius:32px!important}
+.cr{background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;width:100%;min-width:0}
 .meRow{display:flex;gap:14px;align-items:center;padding:18px 20px 6px;margin-top:10px;border-top:1px solid var(--line);width:100%;text-align:left}.meRow .circle{width:44px;height:44px;flex:none}.meRow b{display:block;font-size:17px}.meRow small{color:var(--muted)}
 .pickRow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.pickRow img{width:52px;height:52px;border-radius:12px;flex:none}.pickRow .n{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.pickRow select{background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:9px;font:inherit;font-size:14px;max-width:52%}.pickRow select.none{color:#fbbf24}
 .brainline{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 2px;cursor:pointer}
@@ -76,7 +77,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .card{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:10px}
 .card .k{font-size:12px;color:var(--muted)}
 .card pre{white-space:pre-wrap;font:inherit;font-size:14px;margin:8px 0 0;color:#ddd}
-.btns{display:flex;gap:8px;margin-top:10px}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.btn:disabled{opacity:.5}
+.card pre{max-height:46vh;overflow:auto;overflow-wrap:anywhere}.card pre.code{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}.card .add{color:#86efac}.card .del{color:#fca5a5}.cardErr{color:#fbbf24;font-size:14px;margin-top:8px}.msgs .appr{border:1px solid #3b4a6b;align-self:stretch;margin:0}
+.credit{display:block;width:calc(100% - 32px);margin:10px 16px 0;padding:11px 14px;border-radius:12px;background:#3a2c0c;color:#fcd34d;font-size:14px;text-align:left}.credit.out{background:#4a1717;color:#fecaca}
 .btn{padding:9px 16px;border-radius:10px;background:#2c2c2c;font-weight:600}
 .btn.ok{background:var(--ok);color:#06210f}.btn.no{background:#3a1f1f;color:#ffb4b4}
 .fact{display:flex;gap:10px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -118,6 +121,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <button class="circle" id="addBtn" title="Approvals" style="font-size:24px;position:relative">✓<span id="apprBadge" class="badge hidden"></span></button>
     </div>
     <div class="brainline" id="brainLine">🧠 <span id="brainTxt">Shared brain</span></div>
+    <button class="credit hidden" id="creditBar"></button>
     <div class="list" id="list"></div>
     <div class="bottom"><div class="in">
       <button class="sq" id="brainBtn" title="Shared brain">🧠</button>
@@ -169,9 +173,11 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const auth = firebase.auth(), db = firebase.firestore(), fns = firebase.functions();
 const call = (name, data) => fns.httpsCallable(name)(data || {}).then((r) => r.data);
 let isAdmin = false, ownerAcct = false;
-let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0;
+let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0, credits = null;
 
-function face(a, size) { return `<div class="av">${dmAvatar(a.id, { size: size || 56, typing: !!a.typing })}</div>`; }
+function face(a, size) { return `<div class="av">${dmAvatar(a.id, { size: size || 56, typing: isTyping(a) })}</div>`; }
+// A reply never takes ten minutes; after that the server run died, so stop showing "typing".
+const isTyping = (a) => !!a.typing && (!a.typingAt || Date.now() - a.typingAt < 600000);
 function when(ts) {
   if (!ts || !ts.toDate) return '';
   const d = ts.toDate(), now = new Date(), day = 864e5;
@@ -220,10 +226,21 @@ auth.onAuthStateChanged(async (u) => {
     if (agents.length) renderHome();
     const a = openId && agents.find((x) => x.id === openId); if (a) $('tBlob').innerHTML = face(a, 42);
   }, () => {});
-  db.collection(`users/${uid}/approvals`).where('status', '==', 'pending').onSnapshot((s) => {
-    approvals = s.docs.map((d) => ({ id: d.id, ...d.data() }));
-    $('apprBadge').textContent = approvals.length; $('apprBadge').classList.toggle('hidden', !approvals.length);
+  db.collection(`users/${uid}/approvals`).where('status', 'in', ['pending', 'sending', 'failed', 'unsure']).onSnapshot((s) => {
+    approvals = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.toMillis && b.at.toMillis()) || 0) - ((a.at && a.at.toMillis && a.at.toMillis()) || 0));
+    const n = approvals.filter(cardNeedsYou).length;
+    $('apprBadge').textContent = n; $('apprBadge').classList.toggle('hidden', !n);
+    if (sheetIsCards && !$('sheet').classList.contains('hidden')) showCards();
+    if (openId && redrawThread) redrawThread();
   });
+  if (isAdmin) db.doc(`users/${uid}/settings/credits`).onSnapshot((s) => {
+    credits = s.exists ? s.data() : null;
+    const left = credits && credits.balance != null ? Math.max(0, credits.balance - (credits.spent || 0)) : null, b = $('creditBar');
+    const out = !!(credits && credits.out), low = left != null && left <= 15;
+    b.classList.toggle('hidden', !out && !low); b.classList.toggle('out', out);
+    b.textContent = out ? 'Claude API credits have run out. The Crew can\'t answer until you add more.' : `About $${(left || 0).toFixed(2)} of Claude credit left. The Crew stops at zero.`;
+    b.onclick = showSettings;
+  }, () => {});
   db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1).onSnapshot((s) => {
     const d = s.docs[0];
     $('brainTxt').textContent = d ? `Shared brain · updated ${when(d.data().at)}` : 'Shared brain · empty';
@@ -251,7 +268,7 @@ function renderHome() {
       ${face(a, 58)}
       <div class="meta">
         <div class="l1"><span class="nm">${esc(a.name)}</span><span class="tm">${when(a.lastAt)}</span></div>
-        <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${a.typing ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
+        <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${isTyping(a) ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
       </div>
     </div>`).join('') + meRow();
   if ($('meRow')) $('meRow').onclick = showSettings;
@@ -284,13 +301,15 @@ function openThread(id) {
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
         : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>${m.role === 'assistant' ? pageButtons(m) : ''}`).join('')
-      + (typing ? '<div class="typing">typing…</div>' : '');
+      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + (typing ? '<div class="typing">typing…</div>' : '');
+    wireCards($('msgs'));
     $('msgs').scrollTop = 1e9;
     document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
     document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
   };
+  redrawThread = draw;
   unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
-  unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { typing = !!(s.data() || {}).typing; draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
+  unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { typing = isTyping(s.data() || {}); draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
   setTimeout(() => $('box').focus(), 50);
 }
 $('back').onclick = () => { $('thread').classList.add('hidden'); openId = null; if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent(); };
@@ -330,17 +349,42 @@ $('modeBtn').onclick = () => {
 $('box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
 $('box').addEventListener('input', () => { $('box').style.height = ''; $('box').style.height = Math.min($('box').scrollHeight, 140) + 'px'; });
 
-function sheet(html) { $('sheetIn').innerHTML = html; $('sheet').classList.remove('hidden'); const c = $('sheetClose'); if (c) c.onclick = () => $('sheet').classList.add('hidden'); }
-$('addBtn').onclick = () => {
-  sheet(`<h2>Waiting on you <button id="sheetClose" style="font-size:26px">×</button></h2>` + (approvals.length ? approvals.map((p) => `
-    <div class="card"><div class="k">${esc(p.agentName)} · ${when(p.at)}</div><b>${esc(p.action)}</b><pre>${esc(p.details)}</pre>
-    <div class="btns"><button class="btn ok" data-a="${p.id}" data-v="approved">Approve</button><button class="btn no" data-a="${p.id}" data-v="denied">Deny</button></div></div>`).join('')
-    : '<div class="empty">Nothing waiting on you.</div>'));
-  document.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
-    await db.doc(`users/${uid}/approvals/${b.dataset.a}`).update({ status: b.dataset.v, decidedAt: firebase.firestore.FieldValue.serverTimestamp() });
-    b.closest('.card').remove();
-  }));
+function sheet(html) { sheetIsCards = false; $('sheetIn').innerHTML = html; $('sheet').classList.remove('hidden'); const c = $('sheetClose'); if (c) c.onclick = () => $('sheet').classList.add('hidden'); }
+// APPROVALS_V2: a card says what the button does. The server does the action, once, exactly as shown.
+const CARD = {
+  email: { yes: 'Approve & send', now: 'Sending…', note: 'Sends from your Gmail exactly as shown.' },
+  post: { yes: 'Approve & schedule', now: 'Scheduling…', note: 'Goes to Buffer exactly as shown.' },
+  code: { yes: 'Approve & make live', now: 'Saving the change…', note: 'Changes the live app. You can undo it after.' },
+  code_undo: { yes: 'Approve undo', now: 'Undoing…', note: 'Changes the live app.' },
 };
+const cardNeedsYou = (p) => ['pending', 'failed', 'unsure'].includes(p.status);
+function cardHtml(p) {
+  const k = CARD[p.kind], id = esc(p.id);
+  const body = p.kind === 'code' ? esc(p.details).split('\n').map((l) => l.startsWith('+ ') ? `<span class="add">${l}</span>` : l.startsWith('- ') ? `<span class="del">${l}</span>` : l).join('\n') : esc(p.details);
+  const btn = (v, cls, t) => `<button class="btn ${cls}" data-a="${id}" data-v="${v}">${t}</button>`;
+  const btns = p.status === 'sending' ? `<b>${k ? k.now : 'Working…'}</b>`
+    : p.status === 'unsure' ? btn('denied', '', 'I checked, dismiss')
+    : p.status === 'failed' ? btn('approved', 'ok', 'Try again') + btn('denied', 'no', 'Dismiss')
+    : k ? btn('approved', 'ok', k.yes) + btn('denied', 'no', 'No')
+    : `<button class="btn" data-cp="${id}">Copy</button>` + btn('approved', 'ok', 'OK, I\'ll do it') + btn('denied', 'no', 'No');
+  return `<div class="card appr" data-card="${id}"><div class="k">${esc(p.agentName)} · ${when(p.at)}</div><b>${esc(p.action)}</b><pre class="${p.kind === 'code' ? 'code' : ''}">${body}</pre>
+    ${p.error ? `<div class="cardErr">${p.status === 'unsure' ? 'May or may not have gone out: ' : 'Did not go out: '}${esc(p.error)}</div>` : ''}
+    <div class="btns">${btns}</div>${p.status === 'pending' ? `<div class="k" style="margin-top:8px">${k ? k.note : 'Jaxed can\'t do this one for you. Copy it and do it by hand.'}</div>` : ''}</div>`;
+}
+function wireCards(root) {
+  root.querySelectorAll('[data-cp]').forEach((b) => (b.onclick = async () => { const p = approvals.find((x) => x.id === b.dataset.cp); if (p) { await navigator.clipboard.writeText(p.details || ''); toast('Copied.'); } }));
+  root.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
+    const box = b.closest('.card'); box.querySelectorAll('button').forEach((x) => (x.disabled = true));
+    try { await db.doc(`users/${uid}/approvals/${b.dataset.a}`).update({ status: b.dataset.v, decidedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+    catch (e) { box.querySelectorAll('button').forEach((x) => (x.disabled = false)); toast(e.code === 'permission-denied' ? 'That card was already answered.' : 'Not saved. Check your connection and try again.'); }
+  }));
+}
+let sheetIsCards = false, redrawThread = null;
+function showCards() {
+  sheet(`<h2>Waiting on you <button id="sheetClose" style="font-size:26px">×</button></h2>` + (approvals.map(cardHtml).join('') || '<div class="empty">Nothing waiting on you.</div>'));
+  wireCards($('sheetIn')); sheetIsCards = true;
+}
+$('addBtn').onclick = showCards;
 async function showBrain() {
   const s = await db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(300).get();
   sheet(`<h2>Shared brain <button id="sheetClose" style="font-size:26px">×</button></h2>
@@ -397,7 +441,7 @@ async function showSettings() {
   sheet(`<h2>Settings <button id="sheetClose" style="font-size:26px">×</button></h2>
   <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
   ${isAdmin ? '<div class="card"><div class="k">Admin</div>Members, invites, usage and the waitlist.<div class="btns"><button class="btn ok" id="adminBtn">Open Admin</button></div></div>' : ''}
-  <div class="card"><div class="k">Google (Gmail + Calendar)</div>${ownerAcct ? 'Connected through your Google Workspace.' : gset.connected ? `Connected: ${esc(gset.email || '')}` : gset.brokenAt ? 'Disconnected by Google. Reconnect to keep email and calendar working.' : 'Not connected. Your Crew can\'t see your calendar or clean your inbox yet.'}
+  <div class="card"><div class="k">Google (Gmail + Calendar)</div>${ownerAcct ? 'Connected through your Google Workspace. Nothing is emailed until you tap Approve on its card.' : gset.connected ? `Connected: ${esc(gset.email || '')}` : gset.brokenAt ? 'Disconnected by Google. Reconnect to keep email and calendar working.' : 'Not connected. Your Crew can\'t see your calendar or clean your inbox yet.'}
     ${ownerAcct ? '' : `<div class="btns">${gset.connected ? '<button class="btn" id="gOff">Disconnect</button>' : '<button class="btn ok" id="gOn">Connect Google</button>'}</div><div class="k" id="gMsg" style="margin-top:6px">Jaxed can read mail, archive junk and save drafts. It can never send or delete.</div>`}</div>
   <div class="card"><div class="k">Crew photos</div>Private to your sign-in. Pick your photos (or a zip of them) and they're matched to your Crew by file name.<div class="btns"><button class="btn ok" id="phBtn">Add photos</button></div></div>
   <div class="card"><div class="k">Notifications</div>${pushOn ? 'On for this device.' : 'Off on this device.'}
@@ -405,10 +449,16 @@ async function showSettings() {
     <div class="k" style="margin-top:8px">On iPhone, add Jaxed to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
   <div class="card"><div class="k">Claude usage this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
     <div class="k">${Object.entries(u).filter(([k]) => k !== 'total').sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(name(k))} $${v.toFixed(2)}`).join(' · ')}</div></div>
+  ${isAdmin ? `<div class="card"><div class="k">Claude API credits</div>${credits && credits.balance != null ? `About <b>$${Math.max(0, credits.balance - (credits.spent || 0)).toFixed(2)}</b> left by Jaxed's count.` : 'Not set yet. Enter what\'s left so the Crew can warn you at $15 and $5.'}
+    <div style="display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin-top:10px;font-size:14px">
+    <label for="crBal">Left now ($)</label><input class="cr" id="crBal" type="number" min="0" step="0.01" value="${credits && credits.balance != null ? Math.max(0, credits.balance - (credits.spent || 0)).toFixed(2) : ''}">
+    <label for="crAmt">Monthly credit ($, optional)</label><input class="cr" id="crAmt" type="number" min="0" value="${(credits && credits.renewAmount) || ''}">
+    <label for="crDay">Current credit ends on</label><input class="cr" id="crDay" type="date" value="${esc((credits && credits.renewsOn) || '')}"></div>
+    <div class="btns"><button class="btn ok" id="crSave">Save</button></div><div class="k" id="crMsg" style="margin-top:6px">Your real balance is at console.anthropic.com under Billing. This count covers Jaxed only, not other apps on the same key.</div></div>` : ''}
   <h2 style="font-size:17px">Routines</h2>
   ${routines.map((r) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
      <div><b>${esc(r.name)}</b><div class="k">${esc(name(r.agentId))} · ${esc(schedText(r.schedule))}${r.needs ? ' · needs ' + esc(r.needs) : ''}</div>
-     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div></div>
+     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div>${r.lastError ? `<div class="cardErr">Last run failed: ${esc(r.lastError)}</div>` : ''}</div>
      <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:6px">
      <button class="btn ${r.enabled ? 'ok' : ''}" data-r="${r.id}" ${r.needs ? 'disabled title="Needs a connection first"' : ''}>${r.enabled ? 'On' : 'Off'}</button>
      <button class="btn" data-run="${r.id}" title="Run now">▶</button></div></div></div>`).join('') || '<div class="empty">No routines yet.</div>'}
@@ -427,6 +477,13 @@ async function showSettings() {
     if ($('delTxt').value !== 'DELETE') { $('delMsg').textContent = 'Type DELETE exactly.'; return; }
     $('delMsg').textContent = 'Deleting…';
     try { await call('deleteMyData', { confirm: 'DELETE' }); await auth.signOut(); location.href = '/jaxed/'; } catch (e) { $('delMsg').textContent = e.message; }
+  };
+  if ($('crSave')) $('crSave').onclick = async () => {
+    const bal = parseFloat($('crBal').value), amt = parseFloat($('crAmt').value) || 0, day = $('crDay').value;
+    if (!(bal >= 0)) { $('crMsg').textContent = 'Enter what\'s left, like 88.95.'; return; }
+    if (amt && !day) { $('crMsg').textContent = 'Pick the day the current credit ends.'; return; }
+    try { await db.doc(`users/${uid}/settings/credits`).set({ balance: bal, spent: 0, warnedAt: null, out: false, renewAmount: amt, renewsOn: day || '', setAt: firebase.firestore.FieldValue.serverTimestamp() }); toast('Saved.'); showSettings(); }
+    catch (e) { $('crMsg').textContent = 'Not saved: ' + e.message; }
   };
   $('phBtn').onclick = () => pickPhotos(null);
   $('pushBtn').onclick = enablePush;

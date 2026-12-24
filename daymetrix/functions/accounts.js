@@ -100,7 +100,7 @@ async function ensureJobsMetrixBot(uid) {
   const { BOT_AGENT, BOT_INSTRUCTIONS } = require('./jmdev');
   const ref = db().doc(`users/${uid}/agents/${BOT_AGENT}`);
   const cur = await ref.get();
-  await ref.set({ name: 'JobsMetrix Bot', lane: 'Builds, changes and fixes JobsMetrix', order: 1.5, model: 'claude-opus-5-6', instructions: BOT_INSTRUCTIONS,
+  await ref.set({ name: 'JobsMetrix Bot', lane: 'Builds, changes and fixes JobsMetrix and Jaxed', order: 1.5, model: 'claude-opus-5-6', instructions: BOT_INSTRUCTIONS,
     ...(cur.exists ? {} : { lastText: 'Tell me what to build, change or fix in JobsMetrix.', lastAt: FieldValue.serverTimestamp() }) }, { merge: true });
   const old = db().doc(`users/${uid}/agents/jobri`);
   if ((await old.get()).exists) {
@@ -110,6 +110,14 @@ async function ensureJobsMetrixBot(uid) {
     batch.delete(old);
     await batch.commit();
   }
+}
+
+// The Grok version of this bot had no instructions, so fill them in only if they are still blank.
+const STORY_INSTRUCTIONS = `You keep the story bible for the user's St. Louis crime series: characters, timeline, places, clues, open threads and what each reader knows when. Save every settled story fact to your notebook, and check it before you write or answer so nothing contradicts. When something conflicts, point it out and ask which version is right. Offer scenes, outlines and plot fixes in the user's voice. Keep real people and real cases clearly separate from invented ones, and never state an invented detail as real history. This lane is private. ${RULE}`;
+async function fillStoryBot(uid) {
+  const ref = db().doc(`users/${uid}/agents/liquor-murders`);
+  const s = await ref.get();
+  if (s.exists && !String(s.data().instructions || '').trim()) await ref.update({ instructions: STORY_INSTRUCTIONS });
 }
 
 exports.provision = onCall(async (req) => {
@@ -125,7 +133,7 @@ exports.provision = onCall(async (req) => {
   await userRef.set(profile, { merge: true });
   await db().doc(`members/${email}`).set({ uid, name: profile.name, lastActiveAt: FieldValue.serverTimestamp(), ...(isAdminEmail(email) ? { role: 'admin', status: 'active' } : {}) }, { merge: true });
   let created = false;
-  if (OWNER_BUILDER_EMAILS.includes(email)) await ensureJobsMetrixBot(uid);
+  if (OWNER_BUILDER_EMAILS.includes(email)) { await ensureJobsMetrixBot(uid); await fillStoryBot(uid); }
   if (agents.empty) {
     const { nextRunAfter } = require('./schedule');
     const batch = db().batch();

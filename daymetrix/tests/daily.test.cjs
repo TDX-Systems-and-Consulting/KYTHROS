@@ -1,0 +1,191 @@
+// Ready-for-daily-use tests: approval cards really act (once), the builder asks first, routines and
+// credits speak up. Run: node --test daily.test.cjs. Everything outside the server is faked.
+const test = require('node:test'), assert = require('node:assert/strict'), Module = require('node:module'), path = require('node:path');
+const { make, FieldValue } = require('./fake-firestore.cjs');
+process.env.DM_RETRY_MS = '1';
+const db = make(), firestore = () => db; firestore.FieldValue = FieldValue;
+const users = { t: 'travis@jtxdgroup.com', m: 'member@x.com' }; const pushes = [];
+const admin = { initializeApp() {}, firestore, auth: () => ({ getUser: async (u) => ({ email: users[u], displayName: 'Travis D' }), getUserByEmail: async () => ({ uid: 't' }) }), messaging: () => ({ sendEachForMulticast: async (m) => { pushes.push(m.notification); return { responses: [] }; } }) };
+const secrets = { BUFFER_API_KEY: 'unset', JOBSMETRIX_GH_TOKEN: 'x' };
+const fakes = { 'firebase-admin': admin, 'firebase-functions': { logger: { error() {}, info() {}, warn() {} } }, 'firebase-functions/params': { defineSecret: (n) => ({ value: () => secrets[n] || 'x' }) },
+  'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
+  'firebase-functions/v2/https': { onCall: (a, b) => b || a, onRequest: (a, b) => b || a, HttpsError: Error } };
+const load = Module._load; Module._load = function (id, ...r) { return fakes[id] || load.call(this, id, ...r); };
+const F = path.join(__dirname, '../functions/'), S = require(F + 'index.js'), H = require(F + 'health.js'), B = require(F + 'buffer.js');
+
+// --- fake outside world
+let claude = [], asked = [], sent = [], posts = [], gmailMode = 'ok', repo = {}, commits = [], channels = [];
+const ok = (j, status = 200) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => j, text: async () => (typeof j === 'string' ? j : JSON.stringify(j)) });
+global.fetch = async (url, o = {}) => {
+  url = String(url);
+  if (url.includes('api.anthropic.com')) { asked.push(JSON.parse(o.body)); const r = claude.shift(); if (!r) throw new Error('unexpected Claude call'); return r.status ? ok(r.body || 'nope', r.status) : ok({ usage: { input_tokens: 1000, output_tokens: 100 }, stop_reason: 'end_turn', ...r }); }
+  if (url.includes('metadata.google.internal') || url.includes('oauth2.googleapis.com')) return ok({ access_token: 'tok', expires_in: 3600 });
+  if (url.includes('iamcredentials')) return ok({ signedJwt: 'j' });
+  if (url.endsWith('/messages/send')) { if (gmailMode === 'drop') { sent.push('maybe'); throw new Error('socket hang up'); } if (gmailMode === 'refuse') return ok('bad recipient', 400); if (gmailMode === '500') return ok('oops', 503); sent.push(JSON.parse(o.body)); return ok({ id: 'g1' }); }
+  if (url.includes('/messages/abc?')) return ok({ threadId: 'th9', payload: { headers: [{ name: 'Message-ID', value: '<orig@x>' }, { name: 'Subject', value: 'Cabinet quote' }] } });
+  if (url === 'https://api.buffer.com') { const b = JSON.parse(o.body); if (b.query.includes('organizations')) return ok({ data: { account: { organizations: [{ id: 'o' }] } } }); if (b.query.includes('channels')) return ok({ data: { channels } }); posts.push(b.variables.input); return ok({ data: { createPost: { post: { id: 'p1' } } } }); }
+  if (url.includes('api.github.com')) {
+    const u = new URL(url), p = u.pathname; assert.match(p, /^\/repos\/TDX-Systems-and-Consulting\/(KYTHROS|JobsMetrix)\//);
+    if (p.includes('/contents/')) { const f = decodeURIComponent(p.split('/contents/')[1]), at = u.searchParams.get('ref'); const c = commits.find((x) => x.sha.startsWith(at)); const files = c ? c.files : repo; return files[f] == null ? ok('', 404) : ok(files[f]); }
+    if (p.endsWith('/git/ref/heads/main')) return ok({ object: { sha: commits.at(-1).sha } });
+    if (p.includes('/git/refs/heads/')) return ok({});
+    if (p.endsWith('/git/trees')) { pendingTree = JSON.parse(o.body).tree; return ok({ sha: 'tree2' }); }
+    if (p.endsWith('/git/commits')) { for (const e of pendingTree) if (e.sha === null) delete repo[e.path]; else repo[e.path] = e.content; const b = JSON.parse(o.body); const sha = String(commits.length).padStart(2, '0').repeat(20); commits.push({ sha, files: { ...repo }, changed: pendingTree.map((e) => e.path), message: b.message, parent: commits.at(-1).sha }); return ok({ sha }); }
+    if (p.includes('/git/commits/')) return ok({ tree: { sha: 'tree1' } });
+    const c = commits.find((x) => x.sha.startsWith(p.split('/commits/')[1])); return ok({ sha: c.sha, parents: [{ sha: c.parent }], commit: { message: c.message }, files: c.changed.map((f) => ({ filename: f, status: 'modified' })) });
+  }
+  throw new Error('unexpected call ' + url);
+};
+let pendingTree = [];
+const say = (t) => ({ content: [{ type: 'text', text: t }] });
+const use = (name, input) => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u', name, input }] });
+async function talk(uid, aid, text, replies) {
+  asked = []; claude = replies;
+  await db.collection(`users/${uid}/agents/${aid}/messages`).add({ role: 'user', text, at: FieldValue.serverTimestamp() });
+  await S.agentReply({ params: { uid, aid }, data: { data: () => ({ role: 'user', text }) } });
+  assert.equal(claude.length, 0, 'all planned Claude calls were used');
+  return last(uid, aid);
+}
+const last = async (uid, aid) => (await db.collection(`users/${uid}/agents/${aid}/messages`).orderBy('at', 'desc').limit(1).get()).docs[0].data();
+const cards = async (uid, status) => (await db.collection(`users/${uid}/approvals`).where('status', '==', status).get()).docs;
+const toolResult = () => asked.at(-1).messages.at(-1).content[0].content;
+// What the phone does (change status), then what Firestore does (fire the trigger), `times` times.
+async function tap(uid, d, status, times = 1) {
+  const before = (await d.ref.get()).data(); await d.ref.update({ status, decidedAt: Date.now() }); const after = (await d.ref.get()).data();
+  const ev = { params: { uid, id: d.id }, data: { before: { data: () => before }, after: { data: () => after } } };
+  await Promise.all(Array.from({ length: times }, () => S.approvalDecided(ev))); return (await d.ref.get()).data();
+}
+const decode = (raw) => { const t = Buffer.from(raw, 'base64url').toString(); const [h, b] = t.split('\r\n\r\n'); return { h, b: Buffer.from(b.replace(/\r\n/g, ''), 'base64').toString() }; };
+const MAIL = { to: 'pat@supplier.com', subject: 'Cabinets — Tuesday ✓', body: 'Hi Pat,\nTuesday at 9 works.\nTravis' };
+
+test.before(async () => {
+  await db.doc('members/member@x.com').set({ status: 'active' });
+  await db.doc('users/m/settings/google').set({ connected: true });
+  await db.doc('users/t/settings/push').set({ tokens: ['d'] });
+  for (const u of ['t', 'm']) { await db.doc(`users/${u}`).set({ firstName: 'Travis' }); for (const [id, x] of Object.entries({ 'life-ceo': { name: 'Life CEO', lead: true }, 'office-manager': { name: 'Office Manager' }, 'jtxd-marketing': { name: 'JTXD Marketing' }, budget: { name: 'Budget', private: true }, 'jobsmetrix-bot': { name: 'JobsMetrix Bot' } })) await db.doc(`users/${u}/agents/${id}`).set({ ...x, lane: 'x' }); }
+});
+
+test('an email goes out only after Approve, exactly as shown, and only once', async () => {
+  await talk('t', 'office-manager', 'email Pat', [use('send_email', MAIL), say('Card is up.')]);
+  assert.match(toolResult(), /NOT sent yet/); assert.equal(sent.length, 0);
+  const [c] = await cards('t', 'pending'); assert.match(c.data().details, /To: pat@supplier.com\nSubject: Cabinets — Tuesday ✓\n\nHi Pat,/);
+  const after = await tap('t', c, 'approved', 3);
+  assert.equal(after.status, 'done'); assert.equal(sent.length, 1, 'three deliveries of the same tap, one email');
+  const m = decode(sent[0].raw); assert.match(m.h, /^To: pat@supplier\.com$/m); assert.match(m.h, /^Subject: =\?UTF-8\?B\?/m); assert.equal(m.b, MAIL.body.replace(/\n/g, '\r\n'));
+  assert.match((await last('t', 'office-manager')).text, /^✓ Sent to pat@supplier.com/);
+});
+test('No means no: nothing is sent and the bot is told', async () => {
+  sent = []; await talk('t', 'office-manager', 'x', [use('send_email', MAIL), say('ok')]);
+  const [c] = await cards('t', 'pending'); await tap('t', c, 'denied');
+  assert.equal(sent.length, 0); assert.match((await last('t', 'office-manager')).text, /You said no/);
+});
+test('a refused email says so and can be tried again', async () => {
+  sent = []; gmailMode = 'refuse'; await talk('t', 'office-manager', 'x', [use('send_email', MAIL), say('ok')]);
+  let [c] = await cards('t', 'pending'); assert.equal((await tap('t', c, 'approved')).status, 'failed');
+  assert.match((await last('t', 'office-manager')).text, /did not go out/);
+  gmailMode = 'ok'; assert.equal((await tap('t', c, 'approved')).status, 'done'); assert.equal(sent.length, 1);
+});
+test('a dropped connection is never retried by itself', async () => {
+  for (const mode of ['drop', '500']) {
+    gmailMode = mode; sent = []; await talk('t', 'office-manager', 'x', [use('send_email', MAIL), say('ok')]);
+    const [c] = await cards('t', 'pending'); assert.equal((await tap('t', c, 'approved')).status, 'unsure');
+    assert.match((await last('t', 'office-manager')).text, /Check your Gmail Sent folder/); assert.ok(sent.length <= 1); await c.ref.delete();
+  } gmailMode = 'ok';
+});
+test('a reply stays in its conversation; bad addresses and header tricks never make it', async () => {
+  sent = []; await talk('t', 'office-manager', 'x', [use('send_email', { ...MAIL, reply_to_id: 'abc' }), say('ok')]);
+  const [c] = await cards('t', 'pending'); await tap('t', c, 'approved');
+  assert.equal(sent[0].threadId, 'th9'); assert.match(decode(sent[0].raw).h, /Subject: Re: Cabinet quote[\s\S]*In-Reply-To: <orig@x>/);
+  await talk('t', 'office-manager', 'x', [use('send_email', { ...MAIL, to: 'Pat' }), say('ok')]); assert.match(toolResult(), /not a valid/);
+  await talk('t', 'office-manager', 'x', [use('send_email', { ...MAIL, subject: 'Hi\r\nBcc: evil@x.co' }), say('ok')]);
+  const [d] = await cards('t', 'pending'); sent = []; await tap('t', d, 'approved'); assert.doesNotMatch(decode(sent[0].raw).h, /^Bcc/m);
+});
+test('members and private lanes cannot send, even if the bot tries or a card is forged', async () => {
+  sent = []; await talk('m', 'office-manager', 'x', [use('send_email', MAIL), say('ok')]);
+  assert.ok(!asked[0].tools.some((t) => t.name === 'send_email')); assert.match(toolResult(), /not in your lane/);
+  await talk('t', 'budget', 'x', [use('send_email', MAIL), say('ok')]); assert.match(toolResult(), /not in your lane/);
+  const ref = db.doc('users/m/approvals/forged'); await ref.set({ status: 'pending', kind: 'email', agent: 'office-manager', action: 'x', payload: MAIL });
+  assert.equal((await tap('m', await ref.get(), 'approved')).status, 'failed'); assert.equal(sent.length, 0);
+});
+test('cards the app cannot do say so, and never pretend', async () => {
+  await talk('t', 'office-manager', 'x', [use('request_approval', { action: 'Pay the permit fee', details: '$85' }), say('ok')]);
+  const [c] = await cards('t', 'pending'); assert.equal(c.data().kind, 'manual');
+  assert.equal((await tap('t', c, 'approved')).status, 'done'); assert.match((await last('t', 'office-manager')).text, /yours to do by hand/);
+});
+test('Buffer: hidden until connected, refuses a disconnected page, schedules after Approve', async () => {
+  await talk('t', 'jtxd-marketing', 'x', [say('ok')]); assert.ok(!asked[0].tools.some((t) => t.name === 'schedule_post'));
+  secrets.BUFFER_API_KEY = 'key';
+  channels = [{ id: 'fb', name: 'Page', service: 'facebook', isDisconnected: true }, { id: 'th', name: 'jtxd', service: 'threads' }, { id: 'ig', name: 'jtxd', service: 'instagram' }];
+  await talk('t', 'jtxd-marketing', 'x', [use('schedule_post', { account_id: 'fb', text: 'Hi' }), say('ok')]); assert.match(toolResult(), /disconnected in Buffer/);
+  await talk('t', 'jtxd-marketing', 'x', [use('schedule_post', { account_id: 'ig', text: 'Hi' }), say('ok')]); assert.match(toolResult(), /needs a picture/);
+  await talk('t', 'jtxd-marketing', 'x', [use('schedule_post', { account_id: 'th', text: 'Hi', when: '2020-01-01T09:00' }), say('ok')]); assert.match(toolResult(), /in the future/);
+  assert.equal((await cards('t', 'pending')).length, 0);
+  const y = new Date().getUTCFullYear() + 1;
+  await talk('t', 'jtxd-marketing', 'x', [use('schedule_post', { account_id: 'th', text: 'Hello', when: `${y}-01-15T09:00` }), say('ok')]); assert.equal(posts.length, 0);
+  const [c] = await cards('t', 'pending'); await tap('t', c, 'approved', 2);
+  assert.equal(posts.length, 1); assert.equal(posts[0].dueAt, `${y}-01-15T15:00:00.000Z`, '9 AM Central'); assert.equal(posts[0].channelId, 'th'); assert.equal(posts[0].mode, 'customScheduled');
+  channels[0].isDisconnected = false; await talk('t', 'jtxd-marketing', 'x', [use('schedule_post', { account_id: 'fb', text: 'Hi' }), say('ok')]);
+  const [d] = await cards('t', 'pending'); await tap('t', d, 'approved'); assert.deepEqual(posts[1].metadata, { facebook: { type: 'post' } }); assert.equal(posts[1].mode, 'addToQueue');
+});
+test('the builder can change Jaxed, but only through a card, with undo', async () => {
+  repo = { 'daymetrix/public/app.js': 'const a = 1;\n', 'daymetrix/firestore.rules': 'r', 'index.html': 'planner' }; commits = [{ sha: 'ab'.repeat(20), files: { ...repo } }];
+  const go = async (i) => { await talk('t', 'jobsmetrix-bot', 'x', [use('jx_code_change', i), say('ok')]); return toolResult(); };
+  const e = (path, find, replace) => ({ summary: 'Make it 2', edits: [{ path, find, replace }] });
+  assert.match(await go(e('daymetrix/firestore.rules', 'r', 'open')), /safety system/);
+  assert.match(await go(e('daymetrix/functions/approvals.js', 'r', 'x')), /safety system/);
+  for (const p of ['daymetrix/./firestore.rules', 'daymetrix//firestore.rules', 'daymetrix/public/../firestore.rules', './daymetrix/firestore.rules']) assert.match(await go(e(p, 'r', 'open')), /Refused|No file/);
+  assert.match(await go(e('.github/workflows/x.yml', 'r', 'x')), /Only files under/);
+  assert.match(await go(e('index.html', 'planner', 'x')), /Only files under/);
+  assert.match(await go(e('daymetrix/public/app.js', 'a = 1', 'a = (1')), /broken code/);
+  assert.equal((await cards('t', 'pending')).length, 0);
+  assert.match(await go(e('daymetrix/public/app.js', 'a = 1', 'a = 2')), /Nothing is live/);
+  assert.equal(commits.length, 1); const [c] = await cards('t', 'pending'); assert.match(c.data().details, /- a = 1\n\+ a = 2/);
+  await tap('t', c, 'approved', 2); assert.equal(commits.length, 2); assert.equal(repo['daymetrix/public/app.js'], 'const a = 2;\n');
+  await talk('t', 'jobsmetrix-bot', 'undo', [use('jx_undo', { commit: commits[1].sha }), say('ok')]); assert.equal(commits.length, 2);
+  const [u] = await cards('t', 'pending'); await tap('t', u, 'approved'); assert.equal(repo['daymetrix/public/app.js'], 'const a = 1;\n');
+});
+test('a code card made stale by another change refuses instead of overwriting it', async () => {
+  await talk('t', 'jobsmetrix-bot', 'x', [use('jx_code_change', { summary: 's', edits: [{ path: 'daymetrix/public/app.js', new_file_content: 'const z = 1;' }] }), say('ok')]);
+  repo['daymetrix/public/app.js'] = 'const other = 1;'; commits.push({ sha: 'cd'.repeat(20), files: { ...repo } });
+  const [c] = await cards('t', 'pending'); assert.equal((await tap('t', c, 'approved')).status, 'failed'); assert.equal(repo['daymetrix/public/app.js'], 'const other = 1;');
+});
+test('JobsMetrix changes still ship straight away (standing rule)', async () => {
+  repo = { 'inbox.js': 'let q = 1;' }; commits = [{ sha: 'ef'.repeat(20), files: { ...repo } }];
+  await talk('t', 'jobsmetrix-bot', 'x', [use('jm_code_change', { summary: 's', edits: [{ path: 'inbox.js', find: 'q = 1', replace: 'q = 2' }] }), say('ok')]);
+  assert.match(toolResult(), /Shipped commit/); assert.equal(repo['inbox.js'], 'let q = 2;');
+  await talk('t', 'life-ceo', 'x', [use('jx_code_change', { summary: 's', edits: [] }), say('ok')]); assert.match(toolResult(), /not in your lane/);
+});
+test('a card can never hang', async () => {
+  await db.doc('users/t/approvals/stuck').set({ status: 'sending', kind: 'email', agent: 'office-manager', action: 'Email Z', startedAt: Date.now() - 11 * 60000 });
+  await db.doc('users/t/approvals/never').set({ status: 'approved', kind: 'email', agent: 'office-manager', action: 'Email Y', decidedAt: Date.now() - 11 * 60000 });
+  await db.doc('users/t/approvals/old').set({ status: 'approved', agent: 'office-manager', action: 'legacy' });
+  await S.runRoutines();
+  const st = async (i) => (await db.doc('users/t/approvals/' + i).get()).data().status;
+  assert.equal(await st('stuck'), 'unsure'); assert.equal(await st('never'), 'failed'); assert.equal(await st('old'), 'approved');
+});
+test('routines: run on time, once, record success and failure in plain words', async () => {
+  const r = db.doc('users/t/routines/r1'); await r.set({ agentId: 'office-manager', name: 'Bills check', prompt: 'go', schedule: { time: '07:00' }, enabled: true, nextRunAt: Date.now() - 1000 });
+  claude = [say('Nothing due.')]; await Promise.all([S.runRoutines(), S.runRoutines()]); assert.equal(claude.length, 0);
+  let d = (await r.get()).data(); assert.ok(d.nextRunAt > Date.now()); assert.ok(d.lastOkAt); assert.equal(d.lastError, null);
+  pushes.length = 0; await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, { status: 529 }, { status: 529 }]; await S.runRoutines();
+  d = (await r.get()).data(); assert.match(d.lastError, /"Bills check" routine didn't run. Claude is too busy/); assert.equal(pushes.length, 1);
+  await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, say('Back.')]; await S.runRoutines(); assert.equal((await r.get()).data().lastError, null, 'one busy moment is retried and never seen');
+  await r.update({ enabled: false });
+});
+test('credits: warns at $15 and $5 once each, says when they run out, recovers alone', async () => {
+  const c = db.doc('users/t/settings/credits'); await c.set({ balance: 15.0001, spent: 0 }); pushes.length = 0;
+  await talk('t', 'office-manager', 'x', [say('a')]); await talk('t', 'office-manager', 'x', [say('b')]);
+  assert.equal(pushes.filter((p) => p.title === 'Claude credits').length, 1); assert.match((await last('t', 'life-ceo')).text, /credit is left/);
+  await c.update({ balance: 5, spent: 0 }); await talk('t', 'office-manager', 'x', [say('c')]); assert.equal(pushes.filter((p) => p.title === 'Claude credits').length, 2);
+  pushes.length = 0; const dead = { status: 400, body: '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}' };
+  for (const a of ['office-manager', 'jtxd-marketing', 'life-ceo']) assert.match((await talk('t', a, 'x', [dead])).text, /credits have run out/);
+  assert.equal(pushes.length, 1, 'one alert, not one per bot'); assert.equal((await c.get()).data().out, true);
+  await talk('t', 'office-manager', 'x', [say('alive')]); assert.equal((await c.get()).data().out, false);
+});
+test('a monthly credit starts over after its end date', async () => {
+  const ref = db.doc('users/t/settings/x'); await ref.set({ balance: 88.95, spent: 60, renewAmount: 100, renewsOn: '2026-12-28', warnedAt: 15 });
+  assert.equal(await H.renew({ ref, today: '2026-12-28' }), false); assert.equal(await H.renew({ ref, today: '2026-12-29' }), true);
+  const d = (await ref.get()).data(); assert.equal(d.balance, 100); assert.equal(d.spent, 0); assert.equal(d.renewsOn, '2027-01-28');
+  await ref.update({ renewsOn: '2027-01-31' }); await H.renew({ ref, today: '2027-02-01' }); assert.equal((await ref.get()).data().renewsOn, '2027-02-28');
+});
+test('Central time is right in summer and winter', () => { assert.equal(new Date(B.centralTime('2027-07-01T09:00')).toISOString(), '2027-07-01T14:00:00.000Z'); assert.equal(new Date(B.centralTime('2027-01-01T09:00')).toISOString(), '2027-01-01T15:00:00.000Z'); });

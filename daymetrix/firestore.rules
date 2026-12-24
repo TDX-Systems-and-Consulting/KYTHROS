@@ -68,10 +68,13 @@ service cloud.firestore {
       // Shared brain + notebooks: readable by the owner; agents write via server.
       match /brain/{fid} { allow read, create, update, delete: if owner(uid); }
       match /notebooks/{aid}/notes/{nid} { allow read, create, update, delete: if owner(uid); }
-      // Approvals: owner can approve/deny; only server creates them.
+      // Approvals: only the server creates them and writes what they will do. The owner can answer a waiting
+      // card, retry one that definitely failed, or dismiss one. Nothing can be sent twice from the app.
       match /approvals/{id} {
         allow read: if owner(uid);
-        allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']);
+        allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+          && ((request.resource.data.status == 'approved' && resource.data.status in ['pending', 'failed'])
+            || (request.resource.data.status == 'denied' && resource.data.status in ['pending', 'failed', 'unsure']));
         allow create, delete: if false;
       }
       // Build requests: written by the server (request_build); the owner can mark them done or delete them.

@@ -10,6 +10,7 @@ await env.withSecurityRulesDisabled(async (c) => {
   await d.doc('connectors/jason').set({ google: { refresh: 'enc' } });
   await d.doc('users/jason/pages/p1').set({ title: 'T', archived: false, blocks: [], agentId: 'life-ceo' });
   await d.doc('users/travis/pages/p1').set({ title: 'T', archived: false, blocks: [], agentId: 'life-ceo' });
+  for (const s of ['pending', 'sending', 'done', 'failed', 'unsure']) await d.doc('users/jason/approvals/' + s).set({ status: s, kind: 'email', payload: { to: 'a@b.co' } });
   await d.doc('waitlist/w1').set({ name: 'A', email: 'a@b.co' });
 });
 const tok = (email) => ({ email, email_verified: true });
@@ -67,6 +68,18 @@ await t('photo must be a JPEG', assertFails(J.doc('users/jason/avatars/x').set({
 await t('photo CANNOT be huge', assertFails(J.doc('users/jason/avatars/x').set({ data: 'data:image/jpeg;base64,' + 'A'.repeat(500000), at: 1 })));
 await t('photo CANNOT carry extra fields', assertFails(J.doc('users/jason/avatars/x').set({ data: jpg, at: 1, public: true })));
 await t('jason removes own photo', assertSucceeds(J.doc('users/jason/avatars/budget').delete()));
+const ap = (id) => J.doc('users/jason/approvals/' + id);
+await t('jason CANNOT change who a card emails', assertFails(ap('pending').update({ status: 'approved', payload: { to: 'evil@x.co' } })));
+await t('jason CANNOT make a card', assertFails(ap('new').set({ status: 'approved', kind: 'email' })));
+await t('jason CANNOT mark a card sent', assertFails(ap('pending').update({ status: 'done' })));
+await t('travis (admin) CANNOT approve jason card', assertFails(T.doc('users/jason/approvals/pending').update({ status: 'approved' })));
+await t('jason approves a waiting card', assertSucceeds(ap('pending').update({ status: 'approved', decidedAt: 1 })));
+await t('CANNOT approve the same card again', assertFails(ap('pending').update({ status: 'approved', decidedAt: 2 })));
+await t('CANNOT resend a sent card', assertFails(ap('done').update({ status: 'approved' })));
+await t('CANNOT re-approve while sending', assertFails(ap('sending').update({ status: 'approved' })));
+await t('CANNOT retry an unsure card', assertFails(ap('unsure').update({ status: 'approved' })));
+await t('jason retries a failed card', assertSucceeds(ap('failed').update({ status: 'approved' })));
+await t('jason dismisses an unsure card', assertSucceeds(ap('unsure').update({ status: 'denied' })));
 await t('admin pauses jason', assertSucceeds(T.doc('members/jason@x.com').update({ status: 'paused' })));
 await t('jason paused now blocked', assertFails(J.doc('users/jason/agents/a').get()));
 await t('admin CANNOT edit usage', assertFails(T.doc('members/new@x.com').update({ usage: {} })));

@@ -2,7 +2,8 @@
 // The functions' runtime service account asks IAM Credentials to sign a JWT as the
 // dm-google connector account, which Travis's Workspace admin allowed (domain-wide
 // delegation) to act as travis@jtxdgroup.com with exactly the scopes below.
-// Nothing here can send email or permanently delete anything.
+// Nothing here can permanently delete anything. gmailSend is not a bot tool: only the
+// approval server (approvals.js) calls it, with the exact email the user approved.
 
 // Other users connect their own Google account (OAuth, see accounts.js); their refresh
 // token is encrypted and readable only by the server.
@@ -117,9 +118,40 @@ async function gmailArchiveJunk({ ids }, ctx) {
   return `Archived ${list.length} message(s) out of the Inbox into ${JUNK_LABEL}. Nothing was deleted.`;
 }
 
+// One plain-text email. Header values can't smuggle in extra lines; accents and emoji survive.
+const oneLine = (s) => String(s == null ? '' : s).replace(/[\r\n]+/g, ' ').trim();
+const word = (s) => { s = oneLine(s); if (/^[\x20-\x7e]*$/.test(s)) return s; const out = []; let cur = ''; for (const ch of s) { if (Buffer.byteLength(cur + ch) > 42) { out.push(cur); cur = ''; } cur += ch; } out.push(cur); return out.map((x) => `=?UTF-8?B?${Buffer.from(x).toString('base64')}?=`).join('\r\n '); };
+function rawEmail({ to, cc, subject, body, inReplyTo, references }) {
+  const head = [`To: ${oneLine(to)}`, ...(cc ? [`Cc: ${oneLine(cc)}`] : []), `Subject: ${word(subject)}`, ...(inReplyTo ? [`In-Reply-To: ${oneLine(inReplyTo)}`, `References: ${oneLine(`${references || ''} ${inReplyTo}`)}`] : []),
+    'MIME-Version: 1.0', 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64'];
+  const text = Buffer.from(String(body || '').replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
+  return Buffer.from(`${head.join('\r\n')}\r\n\r\n${text}`).toString('base64url');
+}
+// "a@b.co, Pat <c@d.co>" -> cleaned list, or null if any address is bad.
+function addressList(s) {
+  const list = oneLine(s).split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+  const ok = list.every((x) => /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(x) || /^[\x20-\x7e]*<[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+>$/.test(x));
+  return ok ? list : null;
+}
+// What a reply needs to land in the same conversation.
+async function replyInfo(id, ctx) {
+  const m = await g(ctx, `${GM}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject`);
+  return { threadId: m.threadId, inReplyTo: hdr(m, 'Message-ID'), references: hdr(m, 'References'), subject: hdr(m, 'Subject') };
+}
+// Sends once. No automatic retry: a retry after a dropped connection could send it twice.
+async function gmailSend(p, ctx) {
+  const token = await tokenFor(ctx);
+  let r;
+  try { r = await fetch(`${GM}/messages/send`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ raw: rawEmail(p), ...(p.threadId ? { threadId: p.threadId } : {}) }) }); }
+  catch (e) { const err = new Error('the connection to Gmail dropped'); err.unsure = true; throw err; }
+  if (r.ok) return (await r.json().catch(() => ({}))).id || '';
+  const err = new Error(`Gmail refused it (${r.status}): ${(await r.text()).slice(0, 200)}`);
+  if (r.status >= 500) err.unsure = true;
+  throw err;
+}
+
 async function gmailDraft({ to, subject, body, thread_id }, ctx) {
-  const raw = [`To: ${to}`, `Subject: ${subject}`, 'Content-Type: text/plain; charset="UTF-8"', '', body].join('\r\n');
-  const msg = { raw: Buffer.from(raw).toString('base64url') };
+  const msg = { raw: rawEmail({ to, subject, body }) };
   if (thread_id) msg.threadId = thread_id;
   const d = await g(ctx, `${GM}/drafts`, { method: 'POST', body: JSON.stringify({ message: msg }) });
   return `Draft saved in the user's Gmail Drafts (id ${d.id}). It was NOT sent; the user sends it themselves.`;
@@ -187,4 +219,4 @@ function googleToolsFor(aid, agent, connected = true) {
   return GOOGLE_ACCESS[aid] || ['calendar_events'];
 }
 
-module.exports = { GOOGLE_TOOLS, googleToolsFor };
+module.exports = { GOOGLE_TOOLS, googleToolsFor, gmailSend, rawEmail, addressList, replyInfo };

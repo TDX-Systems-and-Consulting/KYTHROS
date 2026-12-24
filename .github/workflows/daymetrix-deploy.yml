@@ -15,6 +15,10 @@ jobs:
         with: { node-version: '22' }
       - run: npm ci || npm install
         working-directory: daymetrix/functions
+      - name: Code check and bot tests (sending, approvals, routines)
+        run: |
+          for f in functions/*.js public/*.js public/jaxed/*.js; do node --check "$f"; done
+          node --test tests/bots.test.cjs tests/daily.test.cjs
       - name: Security rules tests (users can't see each other's data)
         working-directory: daymetrix/tests
         run: |
@@ -38,6 +42,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           JM_BOT_TOKEN: ${{ secrets.JOBSMETRIX_GH_TOKEN }}
+          BUFFER_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           FB="npx --yes firebase-tools@13"
           if ! $FB functions:secrets:get TOKEN_KEY --project daymetrix --non-interactive >/dev/null 2>&1; then
@@ -61,6 +66,15 @@ jobs:
           elif ! $FB functions:secrets:get JOBSMETRIX_GH_TOKEN --project daymetrix --non-interactive >/dev/null 2>&1; then
             printf 'unset' > "$RUNNER_TEMP/k"
             $FB functions:secrets:set JOBSMETRIX_GH_TOKEN --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
+            rm -f "$RUNNER_TEMP/k"
+          fi
+          if [ -n "$BUFFER_KEY" ]; then
+            printf '%s' "$BUFFER_KEY" > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set BUFFER_API_KEY --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force || true
+            rm -f "$RUNNER_TEMP/k"
+          elif ! $FB functions:secrets:get BUFFER_API_KEY --project daymetrix --non-interactive >/dev/null 2>&1; then
+            printf 'unset' > "$RUNNER_TEMP/k"
+            $FB functions:secrets:set BUFFER_API_KEY --data-file "$RUNNER_TEMP/k" --project daymetrix --non-interactive --force
             rm -f "$RUNNER_TEMP/k"
           fi
       - name: Deploy hosting, Firestore rules and functions
