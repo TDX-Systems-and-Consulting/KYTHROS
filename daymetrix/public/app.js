@@ -143,7 +143,7 @@ conAuth.onAuthStateChanged(async user => {
   conCurrentUser = user;
   const email = (user.email || '').toLowerCase();
   // OPS_THEMES_V1: the office manager login keeps purple/pink; everyone else gets the JobsMetrix blue.
-  const theme = email === 'officemanager@7pillarsgroup.org' ? 'purple' : 'blue';
+  const theme = email === 'officemanager@7pillarsgroup.org' ? 'purple' : email === 'jason@7pillarsgroup.org' ? 'light' : 'blue';
   try { localStorage.setItem('opsTheme', theme); } catch (e) {}
   // DM_THEME_PICK_V1: your own pick on this device wins over the login default.
   let picked = ''; try { picked = localStorage.getItem('dmTheme') || ''; } catch (e) {}
@@ -226,6 +226,28 @@ const WEEKLY = [
   [5, 'pl', 'Build the weekly P&L for Jason and Travis'],
   [5, 'jasonpay', 'Jason\'s weekly pay'],
 ];
+// SALES_RHYTHM_V1 (Travis 12/24/26): Jason gets a sales rhythm instead of the
+// office checklist. Each person's checkmarks are already saved separately.
+const SALES_DAILY = [
+  ['inbox', 'Check email and texts for new leads and investor requests'],
+  ['newleads', 'Enter every new lead in JobsMetrix Leads (Quick Capture or voice is fine)'],
+  ['followups', 'Work every lead with a next step due today'],
+  ['hipshots', 'Send every Hipshot promised and move it to Hipshot Sent'],
+  ['proposals', 'Follow up on every proposal that has been sent'],
+  ['sold', 'Sold a job? PM checklist and sales packet in JobsMetrix before final signature'],
+  ['promises', 'Every client promise written in JobsMetrix (if it isn\'t documented, it didn\'t happen)'],
+  ['dates', 'Confirm start dates and crew capacity with Travis before promising them'],
+  ['eod', 'Before you leave: every lead has a next step and a date'],
+];
+const SALES_WEEKLY = [
+  [1, 'pipeline', 'Review the pipeline in Leads and set this week\'s follow-ups'],
+  [4, 'scorecard', 'Sales numbers for the L10 Scorecard: leads, appointments, proposals, signed with deposit'],
+  [5, 'forecast', 'Tell Travis what is coming: expected jobs and start dates, so he can plan crews and cash'],
+  [5, 'marketing', 'Marketing check-in with Alicia: what ran, leads by source'],
+];
+const SALES_EMAILS = new Set(['jason@7pillarsgroup.org']);
+function isSalesRhythm() { return SALES_EMAILS.has((conCurrentUser?.email || '').toLowerCase()); }
+function salesMonthly(d) { return d.getDate() <= 7 ? [['samepage', 'Monthly same-page meeting with Travis']] : []; }
 function monthlyItems(d) {
   const day = d.getDate(), out = [];
   if (day <= 7) out.push(['close', 'Month-end close for last month (manual checklist)'], ['stmts', 'Download Bluevine statements for every account']);
@@ -359,9 +381,11 @@ function renderToday() {
   const chk = (key, id, label) => { const on = !!(_checks[key] || {})[id];
     return `<label class="chk${on ? ' done' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleCheck('${key}','${id}',this.checked)"><span>${esc(label)}</span></label>`; };
   const dow = now.getDay();
-  const weekly = WEEKLY.filter(w => w[0] <= Math.max(dow, 1) || dow === 0 || dow === 6);
-  const monthly = monthlyItems(now);
-  const doneDaily = DAILY.filter(([id]) => (_checks[p.day] || {})[id]).length;
+  const sales = isSalesRhythm();
+  const DAILY_L = sales ? SALES_DAILY : DAILY, WEEKLY_L = sales ? SALES_WEEKLY : WEEKLY;
+  const weekly = WEEKLY_L.filter(w => w[0] <= Math.max(dow, 1) || dow === 0 || dow === 6);
+  const monthly = sales ? salesMonthly(now) : monthlyItems(now);
+  const doneDaily = DAILY_L.filter(([id]) => (_checks[p.day] || {})[id]).length;
   const others = allTeamMembers.filter(m => m.email).map(m => `<option value="${esc(m.email)}"${(m.email || '').toLowerCase() === (conCurrentUser.email || '').toLowerCase() ? ' selected' : ''}>${esc(m.name || m.email)}</option>`).join('');
   page.innerHTML = `
     <div style="max-width:1200px;margin:0 auto">
@@ -384,8 +408,8 @@ function renderToday() {
         </div>
         <div>
           <div class="kt-card" style="margin-bottom:14px">
-            <div class="kt-card-head"><h3>☀️ Daily rhythm</h3><span class="small muted">${doneDaily} of ${DAILY.length}</span></div>
-            <div style="padding-bottom:8px">${DAILY.map(([id, l]) => chk(p.day, id, l)).join('')}</div>
+            <div class="kt-card-head"><h3>☀️ ${sales ? 'Sales rhythm' : 'Daily rhythm'}</h3><span class="small muted">${doneDaily} of ${DAILY_L.length}</span></div>
+            <div style="padding-bottom:8px">${DAILY_L.map(([id, l]) => chk(p.day, id, l)).join('')}</div>
           </div>
           <div class="kt-card" style="margin-bottom:14px">
             <div class="kt-card-head"><h3>🗓️ This week</h3></div>
