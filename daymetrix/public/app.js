@@ -164,6 +164,8 @@ conAuth.onAuthStateChanged(async user => {
     await loadNotifyRouting();
     document.getElementById('who').innerHTML = `${esc(myName())}<br><span style="font-size:.7rem">${esc(currentUserRole)} · <a href="#" onclick="conAuth.signOut();return false">Sign out</a></span>`;
     if (DM_OWNER_EMAILS.has(email)) document.querySelectorAll('.dm-owner').forEach(b => b.style.display = '');
+    // SALES_RHYTHM_V1: sales sees Today only; Bills to Pay and Job Money are office tabs.
+    document.querySelectorAll('.dm-office').forEach(b => b.style.display = SALES_EMAILS.has(email) ? 'none' : '');
     document.getElementById('signin').style.display = 'none';
     document.getElementById('app').style.display = '';
     startData();
@@ -181,6 +183,7 @@ function startData() {
 
 // ── Tabs ──
 function opsTab(key, btn) {
+  if ((key === 'bills' || key === 'jobmoney') && isSalesRhythm()) key = 'today';
   document.querySelectorAll('nav .kt-nav-item').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   document.getElementById('ktPageToday').style.display = key === 'today' ? '' : 'none';
