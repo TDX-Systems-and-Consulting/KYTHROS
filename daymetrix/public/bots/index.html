@@ -46,8 +46,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* bottom bar */
 .bottom{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
 .bottom .in{max-width:608px;margin:0 auto;display:flex;gap:10px}
-.sq{width:52px;height:52px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;font-size:22px;position:relative}
-.search{flex:1;height:52px;border-radius:26px;background:#262626;border:0;color:var(--text);padding:0 20px;font:inherit;font-size:17px}
+.sq{width:52px;height:52px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;font-size:22px;position:relative;flex:none}
+.search{flex:1;min-width:0;height:52px;border-radius:26px;background:#262626;border:0;color:var(--text);padding:0 20px;font:inherit;font-size:17px}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:1px 6px}
 /* thread */
 .thread{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -117,6 +117,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="list" id="list"></div>
     <div class="bottom"><div class="in">
       <button class="sq" id="brainBtn" title="Shared brain">🧠</button>
+      <button class="sq" id="pagesBtn" title="Pages your Crew built" aria-label="Pages">📊</button>
       <button class="sq" id="buildBtn" title="Build requests for Claude">🛠</button>
       <input class="search" id="search" placeholder="Search" autocomplete="off">
     </div></div>
@@ -263,9 +264,10 @@ function openThread(id) {
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
-        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>`).join('')
+        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>${m.role === 'assistant' ? pageButtons(m) : ''}`).join('')
       + (typing ? '<div class="typing">typing…</div>' : '');
     $('msgs').scrollTop = 1e9;
+    document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
     document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
   };
   unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
@@ -357,6 +359,7 @@ async function showBuilds() {
   document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/buildRequests/${b.dataset.del}`).delete(); b.closest('.fact').remove(); }));
 }
 $('buildBtn').onclick = showBuilds;
+$('pagesBtn').onclick = () => showPages();
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function chiParts(ms) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour, mm: +p.minute }; }
 function chiToUtc(y, m, d, hh, mm) { let g = Date.UTC(y, m - 1, d, hh, mm); for (let i = 0; i < 2; i++) { const p = chiParts(g); g += Date.UTC(y, m - 1, d, hh, mm) - Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm); } return g; }
@@ -491,5 +494,6 @@ async function enablePush() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
+<script src="/pages.js?v=1"></script>
 </body>
 </html>

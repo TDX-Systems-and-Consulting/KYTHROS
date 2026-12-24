@@ -100,7 +100,7 @@ async function ensureJobsMetrixBot(uid) {
   const { BOT_AGENT, BOT_INSTRUCTIONS } = require('./jmdev');
   const ref = db().doc(`users/${uid}/agents/${BOT_AGENT}`);
   const cur = await ref.get();
-  await ref.set({ name: 'JobsMetrix Bot', lane: 'Builds, changes and fixes JobsMetrix', order: 1.5, model: 'claude-opus-5-5', instructions: BOT_INSTRUCTIONS,
+  await ref.set({ name: 'JobsMetrix Bot', lane: 'Builds, changes and fixes JobsMetrix', order: 1.5, model: 'claude-opus-5-6', instructions: BOT_INSTRUCTIONS,
     ...(cur.exists ? {} : { lastText: 'Tell me what to build, change or fix in JobsMetrix.', lastAt: FieldValue.serverTimestamp() }) }, { merge: true });
   const old = db().doc(`users/${uid}/agents/jobri`);
   if ((await old.get()).exists) {
