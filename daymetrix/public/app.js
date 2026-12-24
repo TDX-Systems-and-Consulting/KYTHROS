@@ -103,6 +103,24 @@ async function subAgreementGate(jobId, subName, subKey) {
   return { ok: true, override: who };
 }
 
+
+// ── DM_THEME_PICK_V1 (Travis 12/24/26): Blue, Black, White or Purple, saved on
+// this device only (same idea as JobsMetrix: Travis likes black, Jason white). ──
+function dmApplyTheme(t) {
+  if (t === 'blue' || t === 'black' || t === 'light') document.documentElement.setAttribute('data-ops-theme', t);
+  else document.documentElement.removeAttribute('data-ops-theme');
+  const cur = t === 'blue' || t === 'black' || t === 'light' ? t : 'purple';
+  document.querySelectorAll('#dmSwatches button').forEach(b => b.classList.toggle('on', b.dataset.t === cur));
+}
+function dmSetTheme(t) {
+  try { localStorage.setItem('dmTheme', t); } catch (e) {}
+  dmApplyTheme(t);
+}
+window.dmSetTheme = dmSetTheme;
+(function () { let t = ''; try { t = localStorage.getItem('dmTheme') || localStorage.getItem('opsTheme') || ''; } catch (e) {}
+  const mark = () => dmApplyTheme(t || 'purple');
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark); else mark(); })();
+
 // ── Sign in (same accounts and company lookup as JobsMetrix) ──
 function opsSignIn() {
   const msg = document.getElementById('signinMsg'); msg.textContent = '';
@@ -126,8 +144,10 @@ conAuth.onAuthStateChanged(async user => {
   const email = (user.email || '').toLowerCase();
   // OPS_THEMES_V1: the office manager login keeps purple/pink; everyone else gets the JobsMetrix blue.
   const theme = email === 'officemanager@7pillarsgroup.org' ? 'purple' : 'blue';
-  if (theme === 'blue') document.documentElement.setAttribute('data-ops-theme', 'blue'); else document.documentElement.removeAttribute('data-ops-theme');
   try { localStorage.setItem('opsTheme', theme); } catch (e) {}
+  // DM_THEME_PICK_V1: your own pick on this device wins over the login default.
+  let picked = ''; try { picked = localStorage.getItem('dmTheme') || ''; } catch (e) {}
+  dmApplyTheme(picked || theme);
   try {
     try { await conFunctions.httpsCallable('syncMyClaims')(); await user.getIdToken(true); } catch (e) {}
     const co = await resolveCompany(email);
@@ -258,9 +278,57 @@ async function addTodo() {
   document.getElementById('newTodo').value = '';
 }
 
+
+// ── TODO_REPLY_V1 (Travis 12/24/26): tap a to-do to answer it. The answer is
+// kept on the to-do, saved as a new note on the job (if the to-do has one),
+// and whoever made the to-do gets a to-do saying you answered. ──
+let _openTodo = new Set(), _replyDraft = {};
+function todoToggleOpen(id) { if (_openTodo.has(id)) _openTodo.delete(id); else _openTodo.add(id); renderToday();
+  if (_openTodo.has(id)) setTimeout(() => document.getElementById('reply_' + id)?.focus(), 0); }
+function todoWhen(ms) { try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+async function saveTodoReply(id) {
+  const box = document.getElementById('reply_' + id);
+  const text = ((box && box.value) || '').trim();
+  if (!text) { alert('Type your answer first.'); return; }
+  const t = _todos.find(x => x.id === id); if (!t) return;
+  const btn = document.getElementById('replyBtn_' + id); if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  const me = (conCurrentUser?.email || '').toLowerCase(), who = myName() || me, now = Date.now();
+  const short = s => { s = String(s || '').replace(/^\S*\p{Extended_Pictographic}\S*\s*/u, ''); return s.length > 90 ? s.slice(0, 87) + '…' : s; };
+  try {
+    await coll('todos').doc(id).update({
+      replies: firebase.firestore.FieldValue.arrayUnion({ text, byEmail: me, byName: who, atMs: now }),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    let savedTo = 'the to-do';
+    if (t.jobId) {
+      await coll('jobs').doc(t.jobId).collection('jobNotes').add({
+        text: `Re: to-do "${short(t.text)}": ${text}`, category: '', mentions: [],
+        authorEmail: me, authorName: who, todoId: id, source: 'daymetrix',
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(), createdMs: now,
+      });
+      const j = conJobs.find(x => x.id === t.jobId); savedTo = 'the to-do and the notes on ' + (j ? jobTitle(j) : 'the job');
+    }
+    const maker = String(t.createdBy || '').toLowerCase();
+    const m = allTeamMembers.find(x => (x.email || '').toLowerCase() === maker);
+    if (maker && maker !== me && m) {
+      await coll('todos').add({ text: `💬 ${who} answered your to-do "${short(t.text)}": ${text.length > 140 ? text.slice(0, 137) + '…' : text}`,
+        priority: 'normal', dueDate: '', assignee: maker, assigneeName: m.name || maker, jobId: t.jobId || '', replyTo: id, done: false,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(), createdBy: me, createdByName: who, source: 'daymetrix' });
+      savedTo += `, and ${m.name || maker} got a to-do`;
+    }
+    delete _replyDraft[id]; if (box) box.value = '';
+    if (btn) { btn.disabled = false; btn.textContent = 'Save note'; }
+    const ok = document.getElementById('replyOk_' + id); if (ok) ok.textContent = '✅ Saved to ' + savedTo + '.';
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save note'; }
+    alert('Could not save: ' + e.message);
+  }
+}
+window.todoToggleOpen = todoToggleOpen; window.saveTodoReply = saveTodoReply;
+
 function renderToday() {
   const page = document.getElementById('ktPageToday'); if (!page || !currentCompanyId) return;
-  const keep = { t: document.getElementById('newTodo')?.value || '', d: document.getElementById('newTodoDue')?.value || '', to: document.getElementById('newTodoTo')?.value || '', focus: document.activeElement?.id === 'newTodo' };
+  const keep = { t: document.getElementById('newTodo')?.value || '', d: document.getElementById('newTodoDue')?.value || '', to: document.getElementById('newTodoTo')?.value || '', focus: document.activeElement?.id === 'newTodo', reply: (document.activeElement?.id || '').startsWith('reply_') ? document.activeElement.id : '' };
   const now = new Date(), today = ymd(now), p = periodKeys();
   const list = _todos.filter(t => _showAll || isMine(t));
   const jobName = id => { const j = conJobs.find(x => x.id === id); return j ? jobTitle(j) : ''; };
@@ -274,10 +342,19 @@ function renderToday() {
   const todoRow = t => `<div class="todo${urgent(t) ? ' urgent' : ''}">
       <input type="checkbox" onchange="toggleTodo('${t.id}', this.checked)" title="Mark done">
       <div style="flex:1;min-width:0">
-        <div class="t">${esc(t.text || '')}${t.dueDate ? `<span class="pill">${t.dueDate < today ? 'overdue ' : ''}${esc(t.dueDate)}</span>` : ''}</div>
+        <div class="t" onclick="todoToggleOpen('${t.id}')" title="Tap to answer">${esc(t.text || '')}${t.dueDate ? `<span class="pill">${t.dueDate < today ? 'overdue ' : ''}${esc(t.dueDate)}</span>` : ''}</div>
         ${Array.isArray(t.details) && t.details.length ? `<div class="d">${t.details.map(l => esc(l)).join('<br>')}</div>` : ''}
         ${t.jobId && jobName(t.jobId) && !(t.text || '').includes(jobName(t.jobId)) ? `<div class="d" style="color:var(--amber)">${esc(jobName(t.jobId))}</div>` : ''}
         ${_showAll && t.assigneeName ? `<div class="d">→ ${esc(t.assigneeName)}</div>` : ''}
+        ${(() => { const rs = Array.isArray(t.replies) ? t.replies : []; const open = _openTodo.has(t.id);
+          if (!open) return rs.length ? `<div class="d" style="cursor:pointer" onclick="todoToggleOpen('${t.id}')">💬 ${rs.length} note${rs.length === 1 ? '' : 's'} · tap to see or answer</div>` : '';
+          return `<div class="todo-thread">${rs.slice().sort((a, b) => (a.atMs || 0) - (b.atMs || 0)).map(r => `<div class="todo-reply"><b>${esc(r.byName || r.byEmail || '')}</b> <span class="when">${esc(todoWhen(r.atMs))}</span><br>${esc(r.text || '')}</div>`).join('')}
+            <textarea id="reply_${t.id}" class="field" rows="2" placeholder="Type your answer…" oninput="_replyDraft['${t.id}']=this.value">${esc(_replyDraft[t.id] || '')}</textarea>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+              <button id="replyBtn_${t.id}" class="btn-amber" style="padding:7px 14px" onclick="saveTodoReply('${t.id}')">Save note</button>
+              <button class="btn" style="padding:6px 12px" onclick="todoToggleOpen('${t.id}')">Close</button>
+              <span class="small muted" id="replyOk_${t.id}">${t.jobId && jobName(t.jobId) ? 'Also saves a note on ' + esc(jobName(t.jobId)) + '.' : ''}</span>
+            </div></div>`; })()}
       </div></div>`;
   const chk = (key, id, label) => { const on = !!(_checks[key] || {})[id];
     return `<label class="chk${on ? ' done' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleCheck('${key}','${id}',this.checked)"><span>${esc(label)}</span></label>`; };
@@ -322,4 +399,6 @@ function renderToday() {
   const nt = document.getElementById('newTodo'); if (nt) { nt.value = keep.t; if (keep.focus) nt.focus(); }
   if (keep.d) document.getElementById('newTodoDue').value = keep.d;
   if (keep.to) document.getElementById('newTodoTo').value = keep.to;
+  if (keep.reply) { const r = document.getElementById(keep.reply); if (r) { r.focus(); r.setSelectionRange(r.value.length, r.value.length); } }
+  dmApplyTheme((() => { try { return localStorage.getItem('dmTheme') || localStorage.getItem('opsTheme') || 'purple'; } catch (e) { return 'purple'; } })());
 }

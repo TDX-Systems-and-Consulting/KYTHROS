@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DayMetrix">
 <meta name="theme-color" content="#2a1640">
-<script>try{if(/[?&]google=/.test(location.search)){location.replace("/bots/"+location.search);}var t=localStorage.getItem("opsTheme");if(t==="blue")document.documentElement.setAttribute("data-ops-theme","blue");}catch(e){}</script>
+<script>try{if(/[?&]google=/.test(location.search)){location.replace("/bots/"+location.search);}var t=localStorage.getItem("dmTheme")||localStorage.getItem("opsTheme");if(t==="blue"||t==="black"||t==="light")document.documentElement.setAttribute("data-ops-theme",t);}catch(e){}</script>
 <style>
   :root {
     --bg: #170d26; --card: #23153a; --card2: #2c1b48; --line: #45306a;
@@ -68,13 +68,76 @@
   .grid2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
   @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } .kt-table { font-size: .78rem; } }
   .dm-frame { width: 100%; height: calc(100vh - 140px); border: 1px solid var(--line); border-radius: 14px; background: #0b0b0b; }
+
+  /* DM_THEME_PICK_V1 (Travis 12/24/26): pick your own colors, like JobsMetrix.
+     Saved on this device only, so Travis can keep black and Jason white. */
+  html[data-ops-theme="black"] {
+    --bg: #000000; --card: rgba(16,16,16,.96); --card2: rgba(26,26,26,.95); --line: rgba(150,150,150,.16);
+    --text: #f2f2f2; --muted: #8a8a8a; --amber: #d97706; --purple: #d97706; --pink: #b45309;
+    --modal-bg: rgba(4,4,4,.99); --input-bg: rgba(10,10,10,.95);
+  }
+  html[data-ops-theme="black"] body { background: #000; }
+  html[data-ops-theme="black"] header { background: rgba(8,8,8,.95); }
+  html[data-ops-theme="black"] a { color: #4d8dff; }
+  html[data-ops-theme="black"] .pill { background: rgba(77,141,255,.18); color: #bcd3ff; }
+  html[data-ops-theme="black"] .logo, html[data-ops-theme="light"] .logo { background: none; color: var(--text); }
+  html[data-ops-theme="light"] {
+    --bg: #f5f6f8; --card: #ffffff; --card2: #eef1f5; --line: rgba(30,41,59,.14);
+    --text: #1a2233; --muted: #64748b; --amber: #b45309; --purple: #d97706; --pink: #b45309;
+    --modal-bg: #ffffff; --input-bg: #ffffff;
+  }
+  html[data-ops-theme="light"] body { background: var(--bg); }
+  html[data-ops-theme="light"] header { background: rgba(255,255,255,.96); }
+  html[data-ops-theme="light"] a { color: #2563eb; }
+  html[data-ops-theme="light"] .pill { background: rgba(217,119,6,.14); color: #92400e; }
+  html[data-ops-theme="light"] .kt-nav-item.active, html[data-ops-theme="light"] .btn-amber { color: #fff; }
+  html[data-ops-theme="black"] .todo, html[data-ops-theme="light"] .todo,
+  html[data-ops-theme="black"] .kt-table td, html[data-ops-theme="light"] .kt-table td { border-bottom-color: var(--line); }
+  html[data-ops-theme="light"] .field { color-scheme: light; }
+  /* Bills to Pay and Job Money come from JobsMetrix with dark colors written into
+     them; the same fixes JobsMetrix uses for its Light theme. */
+  html[data-ops-theme="light"] [style*="#eaf0fb"] { color: #1a2233 !important; }
+  html[data-ops-theme="light"] [style*="rgba(8,18,36,.6)"], html[data-ops-theme="light"] [style*="rgba(8,18,36,.4)"] { background: #ffffff !important; }
+  html[data-ops-theme="light"] [style*="#a3f2d2"] { color: #047857 !important; }
+  html[data-ops-theme="light"] [style*="#9ca3af"] { color: #6b7280 !important; }
+  html[data-ops-theme="light"] [style*="#94a3b8"] { color: #64748b !important; }
+  html[data-ops-theme="light"] [style*="#8ea3c8"] { color: #64748b !important; }
+  html[data-ops-theme="light"] [style*="rgba(8,19,37,.8)"], html[data-ops-theme="light"] [style*="rgba(8,19,37,.6)"],
+  html[data-ops-theme="light"] [style*="rgba(8,19,37,.95)"], html[data-ops-theme="light"] [style*="rgba(8,19,37,.97)"],
+  html[data-ops-theme="light"] [style*="rgb(8,19,37)"], html[data-ops-theme="light"] [style*="#0d1f35"],
+  html[data-ops-theme="light"] [style*="rgba(6,14,28,.99)"], html[data-ops-theme="light"] [style*="rgba(6,14,28,.9)"],
+  html[data-ops-theme="light"] [style*="rgba(8,18,36,.8)"], html[data-ops-theme="light"] [style*="rgba(8,18,36,.5)"],
+  html[data-ops-theme="light"] [style*="rgba(8,18,36,.95)"], html[data-ops-theme="light"] [style*="#0b1628"],
+  html[data-ops-theme="light"] [style*="#060e1e"], html[data-ops-theme="light"] [style*="#081325"],
+  html[data-ops-theme="light"] [style*="rgba(8,14,28,.85)"], html[data-ops-theme="light"] [style*="rgba(15,28,54,.9)"] { background: var(--modal-bg) !important; color: var(--text) !important; }
+  html[data-ops-theme="light"] input[style*="rgba(8,19,37"], html[data-ops-theme="light"] select[style*="#081325"] { background: var(--input-bg) !important; color: var(--text) !important; border-color: var(--line) !important; }
+  html[data-ops-theme="light"] [style*="color:#93c5fd"], html[data-ops-theme="light"] [style*="color: #93c5fd"] { color: #1d4ed8 !important; }
+  html[data-ops-theme="light"] [style*="color:#fca5a5"], html[data-ops-theme="light"] [style*="color: #fca5a5"] { color: #b91c1c !important; }
+  html[data-ops-theme="light"] [style*="color:#fbbf24"], html[data-ops-theme="light"] [style*="color: #fbbf24"] { color: #b45309 !important; }
+  html[data-ops-theme="light"] [style*="color:#fde68a"], html[data-ops-theme="light"] [style*="color: #fde68a"] { color: #92400e !important; }
+  html[data-ops-theme="light"] [style*="color:#cbd5e1"], html[data-ops-theme="light"] [style*="color: #cbd5e1"] { color: #475569 !important; }
+  html[data-ops-theme="light"] [style*="color:#34d399"], html[data-ops-theme="light"] [style*="color: #34d399"] { color: #047857 !important; }
+  html[data-ops-theme="light"] [style*="color:#f87171"], html[data-ops-theme="light"] [style*="color: #f87171"] { color: #dc2626 !important; }
+  html[data-ops-theme="light"] [style*="color:#60a5fa"], html[data-ops-theme="light"] [style*="color: #60a5fa"] { color: #2563eb !important; }
+  .dm-swatches { display: flex; gap: 6px; margin-left: auto; }
+  .dm-swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+  .dm-swatches button.on { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber); }
+  header .who { margin-left: 14px; }
+  @media (max-width: 640px) { .dm-tagline { display: none; } }
+  /* TODO_REPLY_V1: tap a to-do to answer it; the answer is saved as a note */
+  .todo .t { cursor: pointer; }
+  .todo-thread { margin-top: 10px; border-left: 3px solid var(--line); padding-left: 10px; }
+  .todo-reply { font-size: .84rem; margin-bottom: 8px; line-height: 1.45; }
+  .todo-reply b { font-weight: 800; }
+  .todo-reply .when { color: var(--muted); font-size: .74rem; }
   #signin { max-width: 420px; margin: 12vh auto; text-align: center; padding: 30px; }
 </style>
 </head>
 <body>
   <header>
     <div class="brand"><span class="mark">DM</span><span class="logo">DayMetrix</span></div>
-    <div class="small muted">your daily ops center</div>
+    <div class="small muted dm-tagline">your daily ops center</div>
+    <div class="dm-swatches" id="dmSwatches" title="Colors (this device)"><button data-t="blue" onclick="dmSetTheme('blue')" title="Blue" style="background:linear-gradient(135deg,#0a162d,#1a2c52)"></button><button data-t="black" onclick="dmSetTheme('black')" title="Black" style="background:#000"></button><button data-t="light" onclick="dmSetTheme('light')" title="White" style="background:#f5f6f8"></button><button data-t="purple" onclick="dmSetTheme('purple')" title="Purple" style="background:linear-gradient(135deg,#a855f7,#ec4899)"></button></div>
     <div class="who" id="who"></div>
   </header>
   <div id="signin" class="kt-card" style="display:none">
@@ -105,7 +168,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
-  <script src="/app.js?v=202612201000"></script>
+  <script src="/app.js?v=202612241200"></script>
   <script src="https://jobsmetrix.com/bills.js?v=202612201000"></script>
   <script src="https://jobsmetrix.com/jobcash.js?v=202612201000"></script>
 </body>
