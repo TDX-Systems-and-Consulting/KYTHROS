@@ -67,6 +67,8 @@ async function jobAsk({ ctx, system, prompt, research }) {
   }
   return { text, cost, cut: resp.stop_reason === 'max_tokens' };
 }
+// Saves the shared part of a prompt so many writers starting together all read it at the low price.
+jobAsk.warm = async (ctx, system) => { const r = await callClaude(ANTHROPIC_API_KEY.value(), { model: ctx.run.model, max_tokens: 1, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: 'Ready?' }] }); return costOf(ctx.run.model, r.usage || {}); };
 async function bill(uid, aid, cost) {
   const month = new Date().toISOString().slice(0, 7);
   await db.doc(`users/${uid}`).set({ usage: { [month]: { [aid]: FieldValue.increment(cost), total: FieldValue.increment(cost) } } }, { merge: true });

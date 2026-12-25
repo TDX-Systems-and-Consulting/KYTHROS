@@ -6,7 +6,7 @@
 // the lease runs out and the five-minute check starts the next step.
 const { makePdf, COLORS } = require('./pdf');
 const study = require('./study');
-const LEASE = 9.5 * 60000, STEP = 5 * 60000, TOGETHER = 4, MAX_SECTIONS = 60, MAX_COST = 12, MAX_TRIES = 3;
+const LEASE = 9.5 * 60000, STEP = 5 * 60000, TOGETHER = 24, MAX_SECTIONS = 60, MAX_COST = 12, MAX_TRIES = 3;
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
 const JOB_TOOLS = [
@@ -42,10 +42,11 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
   }
 
   const outline = (j) => j.sections.map((s, i) => `${i + 1}. ${s.title}`).join('\n');
+  const sharedPrompt = (j, ctx) => j.study ? `${ctx.system}\n\n## The document you are writing\n${j.brief}\n\nAll sections:\n${outline(j)}` : `${ctx.system}\n\n## The document you are writing\nTitle: ${j.title}${j.subtitle ? `\nSubtitle: ${j.subtitle}` : ''}\n\nBrief:\n${j.brief}\n\nAll sections:\n${outline(j)}\n\n${FORMAT}`;
   async function writeOne(uid, j, ctx, n, fix) {
     const s = j.sections[n], old = fix ? ((await jobRef(uid, j.id).collection('sections').doc(String(n)).get()).data() || {}).body : '';
     if (j.study) return writeStudy(uid, j, ctx, n, fix, old);
-    const r = await ask({ ctx, research: j.research, system: `${ctx.system}\n\n## The document you are writing\nTitle: ${j.title}${j.subtitle ? `\nSubtitle: ${j.subtitle}` : ''}\n\nBrief:\n${j.brief}\n\nAll sections:\n${outline(j)}\n\n${FORMAT}`,
+    const r = await ask({ ctx, research: j.research, system: sharedPrompt(j, ctx),
       prompt: fix ? `Section ${n + 1}, "${s.title}", needs a correction: ${fix}\n\nIts instructions were: ${s.instructions}\n\nHere is the current text:\n\n${old}\n\nWrite the whole corrected section.` : `Write section ${n + 1} of ${j.total}: "${s.title}".\n\nInstructions: ${s.instructions}` });
     const text = String(r.text || '').trim().replace(/^#{1,2}\s+(section \d+[:.]?\s*)?/i, (m, sec) => m); // keep headings; titles are drawn separately
     const first = text.split('\n')[0].replace(/[#*]/g, '').trim().toLowerCase();
@@ -58,8 +59,8 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
   async function writeStudy(uid, j, ctx, n, fix, old) {
     let cost = 0, wrong = fix, was = old;
     for (let k = 0; k < 3; k++) {
-      const r = await ask({ ctx, system: `${ctx.system}\n\n## The document you are writing\n${j.brief}\n\nAll sections:\n${outline(j)}`, prompt: study.ask(j.study, n) + (wrong ? `\n\nHere is the version you wrote before:\n${was}\n\nIt needs this correction: ${wrong}\nSend the whole corrected JSON.` : '') });
-      cost += r.cost; const got = study.read(j.study, n, r.text);
+      const r = await ask({ ctx, system: sharedPrompt(j, ctx), prompt: study.ask(j.study, n) + (wrong ? `\n\nHere is the version you wrote before:\n${was}\n\nIt needs this correction: ${wrong}\nSend the whole corrected JSON.` : '') });
+      cost += r.cost; const got = study.repair(j.study, n, study.read(j.study, n, r.text));
       if (!got.problem || (k === 2 && got.data)) { await jobRef(uid, j.id).collection('sections').doc(String(n)).set({ body: JSON.stringify(got.data), doubt: got.doubt || [] }); return cost; }
       wrong = `${fix ? `${fix} Also: ` : ''}${got.problem}`; was = clip(r.text, 40000); logger.error('study section retry', j.sections[n].title, got.problem);
     }
@@ -84,28 +85,32 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
       const cap = j.cap || MAX_COST; if (j.cost > cap) throw Object.assign(new Error(`it reached the $${cap} spending limit I keep on one document. Continue allows another $${MAX_COST}.`), { pause: true, cap: cap + MAX_COST });
       const ctx = await ask.context(uid, j.agentId);
       if (j.phase === 'write') {
-        const done = new Set(j.done || []);
-        while (done.size < j.total && Date.now() - now < STEP && !(await stopped())) {
-          const next = j.sections.map((_, n) => n).filter((n) => !done.has(n)).slice(0, TOGETHER);
-          // The first one goes alone so the shared part of the prompt is saved for the rest at a tenth of the price.
-          const group = done.size ? next : next.slice(0, 1);
-          const res = await Promise.allSettled(group.map((n) => writeOne(uid, j, ctx, n)));
-          for (const [i, r] of res.entries()) if (r.status === 'fulfilled') { done.add(group[i]); await pay(r.value); }
-          await ref.update({ done: [...done].sort((a, b) => a - b), cost: j.cost + spent, ...(res.some((r) => r.status === 'fulfilled') ? { tries: 0 } : {}) });
-          const bad = res.find((r) => r.status === 'rejected'); if (bad) throw bad.reason;
-          if (j.cost + spent > (j.cap || MAX_COST)) break;
-        }
+        // FAST_V1: many sections at once, each writer picking up the next section as soon as it is free, instead of
+        // small groups that wait for their slowest one. A tiny first call saves the shared prompt so all of them read it cheaply.
+        const done = new Set(j.done || []), left = j.sections.map((_, n) => n).filter((n) => !done.has(n)), cap = j.cap || MAX_COST; let bad = null, saving = Promise.resolve();
+        if (left.length > 6 && ask.warm) await ask.warm(ctx, sharedPrompt(j, ctx)).then(pay, () => {});
+        const writer = async () => {
+          while (left.length && !bad && Date.now() - now < STEP && j.cost + spent <= cap) {
+            const n = left.shift(); if (await stopped()) return;
+            try { await pay(await writeOne(uid, j, ctx, n)); done.add(n); saving = saving.then(() => ref.update({ done: [...done].sort((a, b) => a - b), cost: j.cost + spent, tries: 0 })); await saving; } catch (e) { if (!bad || isOut(e)) bad = e; }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(TOGETHER, left.length) }, writer)); if (bad) throw bad;
         await ref.update({ leaseUntil: 0, ...(done.size >= j.total ? { phase: 'check' } : {}) }); return;
       }
       const all = await bodies(uid, j);
       if (j.phase === 'check') {
-        const whole = all.map((b, n) => `<section n="${n + 1}" title="${j.sections[n].title}">\n${b}\n</section>`).join('\n'); let fixes = [];
-        if (j.total > 1 && whole.length < 700000) {
-          try {
-            const r = await ask({ ctx, system: ctx.system, prompt: `You are the editor. Read this finished document before the user sees it.\n\nBrief:\n${j.brief}\n\nInstructions by section:\n${j.sections.map((s, i) => `${i + 1}. ${s.title}: ${s.instructions}`).join('\n')}\n\n${whole}\n\nFind real problems only: wrong facts, math or Scripture references, sections that contradict each other, a missing part the brief requires, placeholders, unfinished text, the same material repeated${j.study ? ', and Bible verses quoted wrong or with the wrong reference (compare each one carefully with the translation named in the brief)' : ''}. Not style. Reply with JSON only: {"fixes":[{"section":3,"problem":"what is wrong and what it should say"}]}. At most 8, most important first. Use {"fixes":[]} if it is sound.` });
+        // A long document is read in parts at the same time; each part also gets the opening section, so facts stay consistent.
+        const tag = (n) => `<section n="${n + 1}" title="${j.sections[n].title}">\n${all[n]}\n</section>`, size = j.total > 14 ? 9 : j.total, groups = [];
+        for (let a = 0; a < j.total; a += size) { const ns = all.map((_, n) => n).slice(a, a + size); groups.push({ ns, text: (a ? [0, ...ns] : ns).map(tag).join('\n') }); }
+        let fixes = [];
+        if (j.total > 1) {
+          const res = await Promise.allSettled(groups.filter((part) => part.text.length < 700000).map(async (part) => {
+            const r = await ask({ ctx, system: ctx.system, prompt: `You are the editor. Read this ${groups.length > 1 ? 'part of a finished document' : 'finished document'} before the user sees it.\n\nBrief:\n${j.brief}\n\nInstructions by section:\n${j.sections.map((s, i) => `${i + 1}. ${s.title}: ${s.instructions}`).filter((_, i) => part.ns.includes(i)).join('\n')}\n\n${part.text}\n\nFind real problems only: wrong facts, math or Scripture references, sections that contradict each other, a missing part the brief requires, placeholders, unfinished text, the same material repeated${j.study ? ', and Bible verses quoted wrong or with the wrong reference (compare each one carefully with the translation named in the brief)' : ''}. Not style. Reply with JSON only: {"fixes":[{"section":3,"problem":"what is wrong and what it should say"}]}. At most ${groups.length > 1 ? 4 : 8}, most important first. Use {"fixes":[]} if it is sound.` });
             await pay(r.cost); const m = /\{[\s\S]*\}/.exec(r.text || '');
-            fixes = ((m && JSON.parse(m[0]).fixes) || []).filter((x) => x && Number.isInteger(x.section) && x.section >= 1 && x.section <= j.total && x.problem).slice(0, 8).map((x) => ({ n: x.section - 1, problem: clip(x.problem, 1000) }));
-          } catch (e) { if (isOut(e)) throw e; logger.error('job check skipped', e.message); }
+            return ((m && JSON.parse(m[0]).fixes) || []).filter((x) => x && Number.isInteger(x.section) && part.ns.includes(x.section - 1) && x.problem).slice(0, 8).map((x) => ({ n: x.section - 1, problem: clip(x.problem, 1000) }));
+          }));
+          for (const r of res) if (r.status === 'fulfilled') fixes.push(...r.value); else { if (isOut(r.reason)) throw r.reason; logger.error('job check skipped', r.reason && r.reason.message); }
         }
         const merged = [...new Map(fixes.map((f) => [f.n, fixes.filter((x) => x.n === f.n).map((x) => x.problem).join(' Also: ')])).entries()].map(([n, problem]) => ({ n, problem }));
         await ref.update({ phase: merged.length ? 'fix' : 'finish', fixes: merged, cost: j.cost + spent, leaseUntil: 0, tries: 0 }); return;
