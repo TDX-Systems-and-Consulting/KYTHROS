@@ -38,7 +38,7 @@ function makePdf(d) {
   const color = COLORS[d.color] || COLORS.navy, side = d.binder ? 68 : 60, top = 60, bottom = 64;
   const doc = new PDFDocument({ size: 'LETTER', margins: { top, bottom, left: side, right: side }, bufferPages: true, autoFirstPage: false, info: { Title: d.title, Author: d.author || 'Jaxed' } });
   const chunks = []; doc.on('data', (c) => chunks.push(c)); const done = new Promise((r, j) => { doc.on('end', () => r(Buffer.concat(chunks))); doc.on('error', j); });
-  for (const [k, v] of Object.entries(load())) doc.registerFont(k, v.data);
+  for (const [k, v] of Object.entries(load())) doc.registerFont(k, v.data); doc.font('r'); require('./pdftext')(doc);
   const W = 612 - side * 2, floor = 792 - bottom; let pages = 0;
   const page = () => { if (++pages > PAGE_LIMIT) throw new Error(`That came out longer than ${PAGE_LIMIT} pages. Split it into two documents.`); doc.addPage(); };
   doc.on('pageAdded', () => { doc.x = side; });
