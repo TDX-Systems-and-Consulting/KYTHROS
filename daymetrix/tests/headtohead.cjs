@@ -20,7 +20,7 @@ const ASKS = [
 ];
 (async () => {
   for (const [i, t] of BRAIN.entries()) await db.doc(`users/t/brain/b${i}`).set({ text: t, at: i });
-  const pick = process.env.SUITE === 'big' ? [] : process.env.ONLY ? process.env.ONLY.split(',') : null, out = [];
+  const pick = process.env.SUITE ? [] : process.env.ONLY ? process.env.ONLY.split(',') : null, out = [];
   for (const [id, name, lane] of ASKS) await db.doc(`users/t/agents/${id}`).set({ name, lane, instructions: `You are Sam's ${name} bot. ${lane}.` });
   for (const [id, name, , ask] of ASKS) {
     if (pick && !pick.includes(id)) continue;
@@ -32,18 +32,20 @@ const ASKS = [
     console.log(`${name}: ${out.at(-1).seconds}s, $${(out.at(-1).cost || 0).toFixed(3)}, ${pages.length} page(s)${m.error ? ', ERROR' : ''}`);
   }
   // SUITE=big: a photo to read and a long document to write in the background.
-  if (process.env.SUITE === 'big') {
+  if (process.env.SUITE) {
     const b64 = fs.readFileSync(path.join(__dirname, 'receipt-sample.jpg')).toString('base64');
     await db.doc('users/t/files/rcpt').set({ name: 'receipt.jpg', kind: 'image', type: 'image/jpeg', size: 1, parts: 1, aid: 'office-manager' }); await db.doc('users/t/files/rcpt/parts/0').set({ d: b64 });
     const ask = async (id, text, files) => { const t0 = Date.now(); await db.collection(`users/t/agents/${id}/messages`).add({ role: 'user', text, ...(files ? { files } : {}), at: FieldValue.serverTimestamp() }); await S.agentReply({ params: { uid: 't', aid: id }, data: { data: () => ({ role: 'user', text }) } }); const m = (await db.collection(`users/t/agents/${id}/messages`).orderBy('at', 'desc').limit(1).get()).docs[0].data(); console.log(id, Math.round((Date.now() - t0) / 1000) + 's'); return { id, ask: text, seconds: Math.round((Date.now() - t0) / 1000), reply: m.text, error: !!m.error, pages: [], files: m.files }; };
-    out.push(await ask('office-manager', 'Log this for me. What did I spend and on what job? Does the math add up?', [{ id: 'rcpt', name: 'receipt.jpg', kind: 'image' }]));
-    const r = await ask('bible-study', 'Make me a printable study binder for the whole book of James, one section per chapter, with room to write.'); out.push(r);
+    const st = process.env.SUITE === 'study';
+    if (!st) out.push(await ask('office-manager', 'Log this for me. What did I spend and on what job? Does the math add up?', [{ id: 'rcpt', name: 'receipt.jpg', kind: 'image' }]));
+    const r = await ask('bible-study', st ? 'Make the study binder for the book of Ruth. Quote the BSB (Berean Standard Bible). My ministry name is Porter Family Ministries, and I lead a small men\'s group at church.' : 'Make me a printable study binder for the whole book of James, one section per chapter, with room to write.'); out.push(r);
+    if (st) { const p = await ask('bible-study', 'Now make my April 2027 packet. One chapter a day, pairing Old and New Testament books. Start with Ruth, and pick the rest so it fits the month. I read from an NIV Outdoorsman Bible with a gold highlighter.'); for (const f of p.files || []) { p.pdf = ''; for (const q of (await db.collection(`users/t/files/${f.id}/parts`).get()).docs) p.pdf += q.data().d; } out.push(p); }
     const t0 = Date.now(); let j, n = 0;
     do { const d = (await db.collection('users/t/jobs').get()).docs[0]; if (!d) break; j = d.data(); if (j.status !== 'running') break; if (j.leaseUntil > Date.now()) { await new Promise((k) => setTimeout(k, 5000)); continue; } await S.jobStep({ params: { uid: 't', id: d.id }, data: { after: { data: () => j } } }); } while (++n < 40);
     j = (await db.collection('users/t/jobs').get()).docs[0]?.data(); console.log('job', j && j.status, j && j.phase, Math.round((Date.now() - t0) / 1000) + 's', '$' + ((j && j.cost) || 0).toFixed(2), 'fixed', j && j.fixed, JSON.stringify(j && j.error));
     const m = (await db.collection('users/t/agents/bible-study/messages').orderBy('at', 'desc').limit(1).get()).docs[0].data(); let pdf = '';
     if (j && j.file) for (const p of (await db.collection(`users/t/files/${j.file.id}/parts`).get()).docs) pdf += p.data().d;
-    out.push({ id: 'job', title: j && j.title, brief: j && j.brief, sections: j && j.sections, fixes: j && j.fixes, seconds: Math.round((Date.now() - t0) / 1000), cost: j && j.cost, reply: m.text, pdf, pages: [] });
+    out.push({ id: 'job', title: j && j.title, brief: j && j.brief, sections: j && j.sections, study: j && j.study, bodies: st && j ? await Promise.all(j.sections.map(async (_, n) => ((await db.doc(`users/t/jobs/${(await db.collection('users/t/jobs').get()).docs[0].id}/sections/${n}`).get()).data() || {}).body)) : undefined, fixes: j && j.fixes, seconds: Math.round((Date.now() - t0) / 1000), cost: j && j.cost, reply: m.text, pdf, pages: [] });
   }
   fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1));
 })();

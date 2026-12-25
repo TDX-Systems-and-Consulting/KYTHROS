@@ -5,6 +5,7 @@
 // Each step holds a lease, so a repeated or overlapping trigger can't do the same work twice. If the server dies,
 // the lease runs out and the five-minute check starts the next step.
 const { makePdf, COLORS } = require('./pdf');
+const study = require('./study');
 const LEASE = 9.5 * 60000, STEP = 5 * 60000, TOGETHER = 4, MAX_SECTIONS = 60, MAX_COST = 12, MAX_TRIES = 3;
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -24,7 +25,9 @@ const FORMAT = 'Write only the body of this section: no title line, no "Section 
 function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say, onOut, isOut, plainError }) {
   const jobRef = (uid, id) => db.doc(`users/${uid}/jobs/${id}`);
 
-  async function start(uid, aid, agent, input) {
+  // STUDY_V1: a Bible study binder is a normal job whose sections are data for a fixed design
+  async function startStudy(uid, aid, agent, input) { const p = study.planBinder(input); if (p.problem) return { text: p.problem }; const r = await start(uid, aid, agent, { ...p, binder: true }, p.study); return r.id ? { ...r, text: `${r.text} It will be ${p.pages} pages.` } : r; }
+  async function start(uid, aid, agent, input, st) {
     const sections = (Array.isArray(input.sections) ? input.sections : []).map((s) => ({ title: clip(s && s.title, 120), instructions: clip(s && s.instructions, 3000) })).filter((s) => s.title && s.instructions);
     const title = clip(input.title, 120), brief = clip(input.brief, 20000);
     if (!title || !brief) return { text: 'It needs a title and a brief.' };
@@ -33,7 +36,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     if (sections.length > MAX_SECTIONS) return { text: `${MAX_SECTIONS} sections at most. Combine some, or make two documents.` };
     const busy = (await db.collection(`users/${uid}/jobs`).where('status', '==', 'running').get()).docs.length;
     if (busy >= 3) return { text: 'Three documents are already being written. Wait for one to finish.' };
-    const ref = await db.collection(`users/${uid}/jobs`).add({ status: 'running', phase: 'write', title, subtitle: clip(input.subtitle, 200), brief, sections, total: sections.length, done: [], color: COLORS.includes(input.color) ? input.color : 'navy', binder: input.binder === true, research: input.research === true, agentId: aid, agentName: agent.name || aid, cost: 0, tries: 0, leaseUntil: 0, at: FieldValue.serverTimestamp() });
+    const ref = await db.collection(`users/${uid}/jobs`).add({ status: 'running', phase: 'write', title, subtitle: clip(input.subtitle, 200), brief, sections, total: sections.length, done: [], color: COLORS.includes(input.color) ? input.color : 'navy', binder: input.binder === true, research: input.research === true, ...(st ? { study: st } : {}), agentId: aid, agentName: agent.name || aid, cost: 0, tries: 0, leaseUntil: 0, at: FieldValue.serverTimestamp() });
     await audit(uid, { agent: aid, type: 'job_start', job: ref.id, title, sections: sections.length });
     return { id: ref.id, text: `Started "${title}" (${sections.length} sections). It is NOT finished; the PDF arrives in this chat on its own. A progress card with a Stop button is showing. Tell the user what it will contain and that they can close the app.` };
   }
@@ -41,6 +44,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
   const outline = (j) => j.sections.map((s, i) => `${i + 1}. ${s.title}`).join('\n');
   async function writeOne(uid, j, ctx, n, fix) {
     const s = j.sections[n], old = fix ? ((await jobRef(uid, j.id).collection('sections').doc(String(n)).get()).data() || {}).body : '';
+    if (j.study) return writeStudy(uid, j, ctx, n, fix, old);
     const r = await ask({ ctx, research: j.research, system: `${ctx.system}\n\n## The document you are writing\nTitle: ${j.title}${j.subtitle ? `\nSubtitle: ${j.subtitle}` : ''}\n\nBrief:\n${j.brief}\n\nAll sections:\n${outline(j)}\n\n${FORMAT}`,
       prompt: fix ? `Section ${n + 1}, "${s.title}", needs a correction: ${fix}\n\nIts instructions were: ${s.instructions}\n\nHere is the current text:\n\n${old}\n\nWrite the whole corrected section.` : `Write section ${n + 1} of ${j.total}: "${s.title}".\n\nInstructions: ${s.instructions}` });
     const text = String(r.text || '').trim().replace(/^#{1,2}\s+(section \d+[:.]?\s*)?/i, (m, sec) => m); // keep headings; titles are drawn separately
@@ -50,6 +54,16 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     if (r.cut) throw new Error('a section was too long to finish');
     await jobRef(uid, j.id).collection('sections').doc(String(n)).set({ body });
     return r.cost;
+  }
+  async function writeStudy(uid, j, ctx, n, fix, old) {
+    let cost = 0, wrong = fix, was = old;
+    for (let k = 0; k < 3; k++) {
+      const r = await ask({ ctx, system: `${ctx.system}\n\n## The document you are writing\n${j.brief}\n\nAll sections:\n${outline(j)}`, prompt: study.ask(j.study, n) + (wrong ? `\n\nHere is the version you wrote before:\n${was}\n\nIt needs this correction: ${wrong}\nSend the whole corrected JSON.` : '') });
+      cost += r.cost; const got = study.read(j.study, n, r.text);
+      if (!got.problem) { await jobRef(uid, j.id).collection('sections').doc(String(n)).set({ body: JSON.stringify(got.data) }); return cost; }
+      wrong = `${fix ? `${fix} Also: ` : ''}${got.problem}`; was = clip(r.text, 40000); logger.error('study section retry', j.sections[n].title, got.problem);
+    }
+    await bill(uid, j.agentId, cost); throw new Error(`"${j.sections[n].title}" would not fit the page design`);
   }
   const bodies = async (uid, j) => (await Promise.all(j.sections.map((_, n) => jobRef(uid, j.id).collection('sections').doc(String(n)).get()))).map((d) => (d.data() || {}).body || '');
 
@@ -88,7 +102,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
         const whole = all.map((b, n) => `<section n="${n + 1}" title="${j.sections[n].title}">\n${b}\n</section>`).join('\n'); let fixes = [];
         if (j.total > 1 && whole.length < 700000) {
           try {
-            const r = await ask({ ctx, system: ctx.system, prompt: `You are the editor. Read this finished document before the user sees it.\n\nBrief:\n${j.brief}\n\nInstructions by section:\n${j.sections.map((s, i) => `${i + 1}. ${s.title}: ${s.instructions}`).join('\n')}\n\n${whole}\n\nFind real problems only: wrong facts, math or Scripture references, sections that contradict each other, a missing part the brief requires, placeholders, unfinished text, the same material repeated. Not style. Reply with JSON only: {"fixes":[{"section":3,"problem":"what is wrong and what it should say"}]}. At most 8, most important first. Use {"fixes":[]} if it is sound.` });
+            const r = await ask({ ctx, system: ctx.system, prompt: `You are the editor. Read this finished document before the user sees it.\n\nBrief:\n${j.brief}\n\nInstructions by section:\n${j.sections.map((s, i) => `${i + 1}. ${s.title}: ${s.instructions}`).join('\n')}\n\n${whole}\n\nFind real problems only: wrong facts, math or Scripture references, sections that contradict each other, a missing part the brief requires, placeholders, unfinished text, the same material repeated${j.study ? ', and Bible verses quoted wrong or with the wrong reference (compare each one carefully with the translation named in the brief)' : ''}. Not style. Reply with JSON only: {"fixes":[{"section":3,"problem":"what is wrong and what it should say"}]}. At most 8, most important first. Use {"fixes":[]} if it is sound.` });
             await pay(r.cost); const m = /\{[\s\S]*\}/.exec(r.text || '');
             fixes = ((m && JSON.parse(m[0]).fixes) || []).filter((x) => x && Number.isInteger(x.section) && x.section >= 1 && x.section <= j.total && x.problem).slice(0, 8).map((x) => ({ n: x.section - 1, problem: clip(x.problem, 1000) }));
           } catch (e) { if (isOut(e)) throw e; logger.error('job check skipped', e.message); }
@@ -102,7 +116,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
         const left = j.fixes.slice(TOGETHER); await ref.update({ fixes: left, fixed: (j.fixed || 0) + res.filter((r) => r.status === 'fulfilled').length, phase: left.length ? 'fix' : 'finish', cost: j.cost + spent, leaseUntil: 0, tries: 0 }); return;
       }
       // finish: build the PDF, then hand it over exactly once
-      const pdf = await makePdf({ title: j.title, subtitle: j.subtitle, author: `Prepared by ${j.agentName}`, color: j.color, binder: j.binder, sections: j.sections.map((s, n) => ({ title: s.title, body: all[n] })) });
+      const pdf = j.study ? await study.makeBinder(j.study, all.map((b) => JSON.parse(b))) : await makePdf({ title: j.title, subtitle: j.subtitle, author: `Prepared by ${j.agentName}`, color: j.color, binder: j.binder, sections: j.sections.map((s, n) => ({ title: s.title, body: all[n] })) });
       if (await stopped()) return;
       const file = await saveFile(db, FieldValue, uid, { name: `${j.title}.pdf`, kind: 'pdf', type: 'application/pdf', buffer: pdf.buffer, aid: j.agentId, pages: pdf.pages });
       const mine = await db.runTransaction(async (tx) => { const s = await tx.get(ref); if (s.data().status !== 'running') return false; tx.update(ref, { status: 'done', file, leaseUntil: 0, finishedAt: Date.now() }); return true; });
@@ -127,6 +141,6 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     const mine = (await db.collection(`users/${uid}/jobs`).where('agentId', '==', aid).get()).docs.map((d) => d.data()).slice(-10);
     return mine.map((j) => `- "${j.title}": ${j.status === 'running' ? (j.phase === 'write' ? `writing, ${(j.done || []).length} of ${j.total} sections done` : 'written; being checked and turned into a PDF') : j.status}${j.error && j.status === 'paused' ? ` (${j.error})` : ''}`).join('\n') || 'No background documents.';
   }
-  return { start, step, sweep, status };
+  return { start, startStudy, step, sweep, status };
 }
 module.exports = { make, JOB_TOOLS };

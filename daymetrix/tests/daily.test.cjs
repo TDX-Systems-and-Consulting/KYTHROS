@@ -298,3 +298,25 @@ test('PDF layout: links, very long words, Hebrew, emoji, wide tables and endless
 test('PDF text keeps line breaks, so a verse and its reference never run together', () => {
   assert.equal(require(F + 'pdf.js').plain('deceiving your own selves.\nJames 1:22'), 'deceiving your own selves.\nJames 1:22');
 });
+// STUDY_V1
+const St = require(F + 'study.js'), wd = (n) => 'grace and truth came through Jesus Christ our Lord '.repeat(30).split(' ').slice(0, n).join(' '), rep = (n, g) => Array.from({ length: n }, (_, i) => g(i));
+const studyJson = (n) => n === 0 ? { who: wd(80), when: wd(80), why: rep(5, () => wd(14)), why_close: wd(50), history: wd(60), outline: rep(4, (i) => ({ label: `Chapter ${i + 1}`, text: wd(14) })), world: wd(90), intent: rep(5, () => wd(14)), intent_close: wd(50), verses: rep(10, (i) => ({ ref: `Ruth 1:${i + 1}`, text: wd(25) })) }
+  : n === 1 ? { misread: rep(5, () => ({ ref: 'Ruth 3:4', title: wd(6), text: wd(20), clarify: wd(70) })), notes: wd(180), reflection: rep(4, () => wd(60)), ask: wd(40), closing: { ref: 'Ruth 1:16', text: wd(20), question: wd(14) } }
+  : { subtitle: wd(5), context: { author: wd(8), written: wd(8), location: wd(8), audience: wd(8), purpose: wd(16) }, opening: [wd(18)], parts: rep(3, () => ({ title: wd(5), verses: '1:1–5', paragraphs: [wd(60), wd(60)], quote: { ref: 'Ruth 1:16', text: wd(20) } })), table: { left: wd(3), right: wd(3), rows: rep(5, () => [wd(4), wd(10)]) }, anchor: { ref: 'Ruth 1:16', text: wd(20), christ_ref: 'John 1:14', christ: wd(45), term_title: 'Key Hebrew Term — Hesed (חֶסֶד)', term: wd(30) }, architecture: { intro: wd(12), pillars: rep(4, () => ({ name: wd(2), text: wd(16) })), close: wd(20) }, leadership: [wd(70), wd(70)], questions: rep(4, () => wd(14)), synthesis: { bold: wd(16), close: wd(30) } };
+test('a study binder is written, sent back when it does not fit, and always comes out 6 pages plus 4 per chapter', async () => {
+  await talk('t', 'office-manager', 'ruth', [use('start_study_binder', { book: 'ruth', translation: 'NIV', voice: 'Sam', ministry: 'Porter Ministries' }), say('Started.')]); assert.match(toolResult(), /22 pages/);
+  const [j] = await jobsOf('running'), js = (n) => say(JSON.stringify(studyJson(n))); asked = [];
+  claude = [say('not json at all'), js(0), js(1), js(2), js(3), js(4), js(5)]; let d = await stepOnce(j); assert.equal(d.phase, 'check', d.error); assert.equal(asked.length, 7); assert.match(asked[1].messages[0].content, /not valid JSON/);
+  claude = [say('{"fixes":[]}')]; d = await stepOnce(j); d = await stepOnce(j); assert.equal(d.status, 'done', d.error); const m = await last('t', 'office-manager'); assert.match(m.text, /Ruth Study Binder\*\* is ready: 22 pages/);
+});
+test('study binder checks: wrong book, wrong chapters, too long, bad shape', () => {
+  assert.match(St.planBinder({ book: 'Hezekiah', translation: 'NIV' }).problem, /not a book/); assert.match(St.planBinder({ book: 'James', to_chapter: 9 }).problem, /5 chapters/); assert.match(St.planBinder({ book: 'Psalm' }).problem, /volumes/); assert.equal(St.planBinder({ book: 'first peter' }).title, '1 Peter Study Binder');
+  const p = St.planBinder({ book: 'Ruth', translation: 'NIV' }).study, big = studyJson(2); big.leadership = [wd(200), wd(70)]; assert.match(St.read(p, 2, JSON.stringify(big)).problem, /200 words/); const few = studyJson(2); few.questions.pop(); assert.match(St.read(p, 2, JSON.stringify(few)).problem, /questions needs 4/);
+});
+test('the monthly packet: right weekdays, a page for every day, and mistakes caught before it is drawn', async () => {
+  const days = rep(27, (i) => ({ day: i + 1, book: i < 16 ? 'Mark' : i < 22 ? 'Ephesians' : '1 Peter', chapter: i < 16 ? i + 1 : i < 22 ? i - 15 : i - 21, sheet: ['summary', 'verse', 'word', 'character'][i % 4], detail: 'Mark 1:1', focus: 'Servant leadership' }));
+  const { plan } = St.planMonth({ year: 2027, month: 2, days }); assert.equal(plan.days[0].dow, 'Mon'); assert.equal(plan.wrap, 28); assert.equal(plan.wrapRow, true); assert.equal((await St.makePacket(plan)).pages, 32);
+  assert.match(St.planMonth({ year: 2027, month: 2, days: [{ ...days[0], day: 29 }] }).problem, /28 days/); assert.match(St.planMonth({ year: 2027, month: 2, days: [{ ...days[0], chapter: 17 }] }).problem, /16 chapters/); assert.match(St.planMonth({ year: 2027, month: 2, days: [days[0], days[0]] }).problem, /twice/); assert.match(St.planMonth({ year: 2027, month: 2, days: [{ ...days[1], detail: '' }] }).problem, /needs its detail/);
+  const full = rep(31, (i) => ({ day: i + 1, book: 'Proverbs', chapter: i + 1, sheet: 'summary', focus: 'Wisdom' })), q = St.planMonth({ year: 2027, month: 3, days: full }).plan; assert.equal(q.wrapRow, false); assert.equal((await St.makePacket(q)).pages, 34);
+  await talk('t', 'office-manager', 'feb', [use('make_study_packet', { year: 2027, month: 2, days }), say('Here.')]); assert.equal((await last('t', 'office-manager')).files[0].pages, 32);
+});
