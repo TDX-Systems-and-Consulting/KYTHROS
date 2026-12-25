@@ -91,7 +91,7 @@ function binderParts(K, c) {
   };
   return P;
 }
-const quoted = (t) => { const s = String(t || '').trim(); return /^[“"]/.test(s) ? s.replace(/^"/, '“').replace(/"$/, '”') : `“${s}”`; };
+const quoted = (t) => { let s = String(t || '').trim().replace(/^"/, '“').replace(/"$/, '”'); const o = (s.match(/“/g) || []).length, c = (s.match(/”/g) || []).length; if (c > o) return `“${s}`; if (o > c) return `${s}”`; return s.startsWith('“') ? s : `“${s}”`; }; // verses often start or stop inside someone's speech
 // Puts blocks on pages: headings stay with what follows, paragraphs never leave one line alone. Returns pages used.
 function flow(K, blocks, frame, cont) {
   let y = TOP, pages = 1, fresh = true; const turn = () => { pages++; y = TOP; fresh = true; if (!K.dry) { K.page(); frame(); } };
@@ -105,7 +105,7 @@ function flow(K, blocks, frame, cont) {
   return { pages, y };
 }
 const SCALES = [1.05, 1.02, 1, 0.97, 0.94, 0.91, 0.88];
-const fit = (K, build, max) => { const was = K.dry; K.dry = true; let got = null; for (const s of SCALES) { const r = flow(K, build(s), () => {}); if (r.pages <= max) { got = s; break; } } K.dry = was; return got; };
+const fit = (K, build, max) => { const was = K.dry; K.dry = true; let got = null; for (const s of SCALES) { for (const v of [1, 0, 2]) { const r = flow(K, build(s, v), () => {}); if (r.pages <= max) { got = [s, v]; break; } } if (got) break; } K.dry = was; return got; };
 const colors = (genre) => ({ main: GENRES[genre][1], gold: GENRES[genre][2] });
 
 // The page plan for each kind of section: [blocks at a scale, how many pages they must fit]
@@ -113,7 +113,7 @@ function plans(P, j, kind, d) {
   const B = j.book, T = j.translation;
   if (kind === 'overview') return [[(s) => { const p = (t, o) => P.text(t, 'body', 10.2 * s, 13.8 * s, o); return [P.title(B, { big: true, t: j.series }, { caps: true, t: 'FULL BOOK BREAKDOWN' }), P.section('Book Overview', 6), P.h3('1. Who Wrote It', s, 1), p(d.who), P.h3('2. When the Book Was Written', s), p(d.when), P.h3('3. Why the Book Was Written', s), p(`${B} was written:`, { keep: true }), ...P.bullets(d.why, s), p(d.why_close, { sp: 5 }), P.section('Structure & History', 9, true), P.h3('4. History of the Book', s, 1), p(d.history), ...P.bullets(d.outline.map((o) => `**${o.label}:** ${o.text}`), s), P.h3('5. What Was Going On at the Time', s, 9), p(d.world), P.h3('6. The Author’s Intent', s), p(`The author wrote ${B} to:`, { keep: true }), ...P.bullets(d.intent, s), p(d.intent_close, { sp: 5 }), ...(d.verses ? [P.section(`Top 10 Verses in ${B}`, 9, true), ...d.verses.map((v, k) => ({ ...P.verse(v, T, s, k ? 7 : 2), group: 'verses' }))] : [])]; }, d.verses ? 3 : 2]];
   if (kind === 'study') return [[(s) => [P.section('Top 5 Most Misunderstood Verses', 0), ...d.misread.map((m, k) => P.misread(m, k, T, s))], 1], [(s) => [P.section('Pastoral Study Section', 0), P.notes(d.notes, s), P.section('Personal Discernment Reflection', 9), P.reflect(d.reflection, s), P.ask(d.ask, s), P.text(quoted(d.closing.text), 'quote', 9.9 * s, 13 * s, { align: 'center', x: 20, w: 456.8, sp: 7, ink: j.c.main }), P.text(`— ${d.closing.ref} (${T})`, 'quote', 9.9 * s, 13 * s, { align: 'center', ink: j.c.gold }), P.text(d.closing.question, 'quote', 9.9 * s, 13 * s, { align: 'center', x: 20, w: 456.8 }), P.diamonds()], 1]];
-  return [[(s) => { const out = [P.title(B, { t: `Chapter ${d.n}` }, { t: d.subtitle }), P.head('Historical Context', s, 8), P.context(d.context, s), ...d.opening.map((t, k) => P.text(t, 'ital', 10.5 * s, 14.4 * s, { sp: k ? 3 : 8, ink: mix(j.c.main, '#2a2a2a', 0.7) }))]; d.parts.forEach((p, k) => { out.push(P.head(`${p.title} (${p.verses})`, s)); p.paragraphs.forEach((t, i) => out.push(P.text(t, 'body', 10.7 * s, 15 * s, { sp: i ? 6 : 1 }))); if (p.quote && p.quote.text) out.push(P.pull({ text: p.quote.text, ref: p.quote.ref ? `${p.quote.ref} (${T})` : '' }, s)); if (k === Math.min(1, d.parts.length - 1)) out.push(P.table(d.table, s)); }); return [...out, ...P.anchor(d.anchor, T, s)]; }, 2],
+  return [[(s, v = 1) => { const out = [P.title(B, { t: `Chapter ${d.n}` }, { t: d.subtitle }), P.head('Historical Context', s, 8), P.context(d.context, s), ...d.opening.map((t, k) => P.text(t, 'ital', 10.5 * s, 14.4 * s, { sp: k ? 3 : 8, ink: mix(j.c.main, '#2a2a2a', 0.7) }))]; d.parts.forEach((p, k) => { out.push(P.head(`${p.title} (${p.verses})`, s)); p.paragraphs.forEach((t, i) => out.push(P.text(t, 'body', 10.7 * s, 15 * s, { sp: i ? 6 : 1 }))); if (p.quote && p.quote.text) out.push(P.pull({ text: p.quote.text, ref: p.quote.ref ? `${p.quote.ref} (${T})` : '' }, s)); if (k === Math.min(v, d.parts.length - 1)) out.push(P.table(d.table, s)); }); return [...out, ...P.anchor(d.anchor, T, s)]; }, 2],
     [(s) => { const p = (t, o) => P.text(t, 'body', 10.8 * s, 15.6 * s, { strong: j.c.main, ...o }); return [{ sp: 0, h: 19, draw(y) { j.K.one(`${B} — Chapter ${d.n}: ${d.subtitle}  •  Theology & Formation`.toUpperCase(), 'semi', 8, j.K.L, y + 8, j.c.gold, { sp: 0.3, width: j.K.W }); j.K.bar(j.K.L, y + 14, j.K.W, 0.6, '#d4c8b4'); } }, P.head('Theological Architecture', s, 4), p(`${d.architecture.intro} ${d.architecture.pillars.map((x) => `**${x.name}** — ${x.text}`).join(' ')}`), p(d.architecture.close, { sp: 7 }), P.head('Pastoral and Leadership Implications', s, 16), ...d.leadership.map((t, k) => p(t, { sp: k ? 7 : 1 })), P.head('Formation Reflection', s, 16), P.questions(d.questions, s), P.head('Concluding Synthesis', s, 16), P.text(d.synthesis.bold, 'semi', 10.8 * s, 15.6 * s, { ink: j.c.main }), p(d.synthesis.close, { sp: 6 }), P.diamonds()]; }, 1]];
 }
 
@@ -179,7 +179,7 @@ async function makeBinder(st, parts) {
   cover();
   parts.forEach((d, n) => {
     const kind = kindOf(n), label = kind === 'chapter' ? `${st.book.toUpperCase()} — CHAPTER ${d.n}` : st.book.toUpperCase(), f = frame(label); if (kind === 'chapter') cover(d);
-    for (const [build, max] of plans(P, j, kind, d)) { const s = fit(K, build, max); if (!s) throw new Error(`${label} is too long for its pages.`); K.page(); f(); const r = flow(K, build(s), f, () => P.section(`Top 10 Verses in ${st.book} (cont.)`, 0)); for (let k = r.pages; k < max; k++) { K.page(); f(); } }
+    for (const [build, max] of plans(P, j, kind, d)) { const s = fit(K, build, max); if (!s) throw new Error(`${label} is too long for its pages.`); K.page(); f(); const r = flow(K, build(...s), f, () => P.section(`Top 10 Verses in ${st.book} (cont.)`, 0)); for (let k = r.pages; k < max; k++) { K.page(); f(); } }
   });
   return K.end();
 }
