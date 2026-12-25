@@ -91,7 +91,7 @@ function binderParts(K, c) {
   };
   return P;
 }
-const quoted = (t) => { let s = String(t || '').trim().replace(/^"/, '“').replace(/"$/, '”'); const o = (s.match(/“/g) || []).length, c = (s.match(/”/g) || []).length; if (c > o) return `“${s}`; if (o > c) return `${s}”`; return s.startsWith('“') ? s : `“${s}”`; }; // verses often start or stop inside someone's speech
+const quoted = (t) => { let s = String(t || '').trim().replace(/^"/, '“').replace(/"$/, '”').replace(/^“(.*”)”$/, '$1'); const o = (s.match(/“/g) || []).length, c = (s.match(/”/g) || []).length; if (c > o) return `“${s}`; if (o > c) return `${s}”`; return s.startsWith('“') ? s : `“${s}”`; }; // verses often start or stop inside someone's speech
 // Puts blocks on pages: headings stay with what follows, paragraphs never leave one line alone. Returns pages used.
 function flow(K, blocks, frame, cont) {
   let y = TOP, pages = 1, fresh = true; const turn = () => { pages++; y = TOP; fresh = true; if (!K.dry) { K.page(); frame(); } };
