@@ -226,3 +226,8 @@ test('chat formatting is real, and nothing a bot repeats can run', () => {
   assert.doesNotMatch(e, /<img|<script|href="javascript|"onmouseover/);
   assert.equal(w.rich('5 * 3 * 2'), '<div class="rich"><p>5 * 3 * 2</p></div>');
 });
+test('"let me check" is left out of the finished answer, but a real answer before a tool is kept', async () => {
+  const pre = (t, n, i) => { const r = use(n, i); r.content.unshift({ type: 'text', text: t }); return r; };
+  assert.equal((await talk('t', 'budget', 'x', [pre("I'll check your notes first, then answer.", 'routine_list', {}), say('Here it is.')])).text, 'Here it is.');
+  assert.equal((await talk('t', 'budget', 'x', [pre('You have $40 left this week.', 'routine_list', {}), say('Saved.')])).text, 'You have $40 left this week.\n\nSaved.');
+});

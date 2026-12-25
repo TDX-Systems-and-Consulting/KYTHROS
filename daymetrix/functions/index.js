@@ -427,8 +427,10 @@ ${waiting || '(none)'}${crew}${attached}`;
         usage.searches += (ru.server_tool_use && ru.server_tool_use.web_search_requests) || 0;
         usage.cost += costOf(run.model, ru);
         const texts = resp.content.filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
-        if (texts) finalText = finalText ? `${finalText}\n\n${texts}` : texts;
         const uses = resp.content.filter((c) => c.type === 'tool_use');
+        // "I'll check the rules first..." is only a step on the way; don't leave it at the top of the finished answer.
+        const aside = uses.length && !builder && texts.length < 260 && !texts.includes('\n') && /^(ok(ay)?,? |sure,? |first,? )?(i'll|i will|i'm going to|let me|checking|looking|pulling)\b/i.test(texts);
+        if (texts && !aside) finalText = finalText ? `${finalText}\n\n${texts}` : texts;
         if (resp.stop_reason === 'pause_turn') { convo = [...convo, { role: 'assistant', content: resp.content }]; continue; }
         if (resp.stop_reason === 'refusal' && !texts) finalText = finalText || "I can't help with that one.";
         if (resp.stop_reason === 'max_tokens') finalText = `${finalText ? finalText + '\n\n' : ''}(I ran out of room on this one. Say "keep going" and I'll finish.)`;
