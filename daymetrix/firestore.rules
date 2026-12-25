@@ -65,6 +65,29 @@ service cloud.firestore {
           && request.resource.data.data is string && request.resource.data.data.size() < 400000
           && request.resource.data.data[0:23] == 'data:image/jpeg;base64,';
       }
+      // FILES_V1: photos and files the owner sends a bot, and PDFs a bot made. Owner-only, size-limited.
+      match /files/{fid} {
+        allow read, delete: if owner(uid);
+        allow create: if owner(uid) && request.resource.data.keys().hasOnly(['name', 'kind', 'type', 'size', 'parts', 'aid', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.kind in ['image', 'pdf', 'text'] && request.resource.data.aid is string
+          && request.resource.data.size is number && request.resource.data.size <= 9000000
+          && request.resource.data.parts is number && request.resource.data.parts <= 16;
+        allow update: if false;
+        match /parts/{n} {
+          allow read, delete: if owner(uid);
+          allow create: if owner(uid) && n.matches('^[0-9]{1,2}$') && request.resource.data.keys().hasOnly(['d']) && request.resource.data.d is string && request.resource.data.d.size() <= 900000;
+          allow update: if false;
+        }
+      }
+      // JOBS_V1: long documents. The server does the work; the owner can stop one or tell it to continue.
+      match /jobs/{jid} {
+        allow read: if owner(uid);
+        allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && ((request.resource.data.status == 'stopped' && resource.data.status in ['running', 'paused'])
+            || (request.resource.data.status == 'running' && resource.data.status in ['paused', 'stopped']));
+        allow create, delete: if false;
+      }
       // Shared brain + notebooks: readable by the owner; agents write via server.
       match /brain/{fid} { allow read, create, update, delete: if owner(uid); }
       match /notebooks/{aid}/notes/{nid} { allow read, create, update, delete: if owner(uid); }

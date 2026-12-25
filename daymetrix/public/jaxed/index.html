@@ -173,7 +173,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const auth = firebase.auth(), db = firebase.firestore(), fns = firebase.functions();
 const call = (name, data) => fns.httpsCallable(name)(data || {}).then((r) => r.data);
 let isAdmin = false, ownerAcct = false;
-let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0, credits = null;
+let uid = null, agents = [], openId = null, unsubMsgs = null, unsubAgent = null, approvals = [], brainCount = 0, credits = null, jobList = [];
 
 function face(a, size) { return `<div class="av">${dmAvatar(a.id, { size: size || 56, typing: isTyping(a) })}</div>`; }
 // A reply never takes ten minutes; after that the server run died, so stop showing "typing".
@@ -221,6 +221,7 @@ auth.onAuthStateChanged(async (u) => {
     agents = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => !a.archived);
     renderHome();
   }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; });
+  db.collection(`users/${uid}/jobs`).where('status', 'in', ['running', 'paused']).onSnapshot((s) => { jobList = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (openId && redrawThread) redrawThread(); }, () => {});
   db.collection(`users/${uid}/avatars`).onSnapshot((s) => {
     dmSetPhotos(Object.fromEntries(s.docs.map((d) => [d.id, d.data().data])));
     if (agents.length) renderHome();
@@ -278,6 +279,7 @@ $('search').oninput = renderHome;
 
 function openThread(id) {
   const a = agents.find((x) => x.id === id); if (!a) return;
+  if (openId !== id) clearPicked();
   openId = id;
   $('thread').classList.remove('hidden');
   $('tBlob').innerHTML = face(a, 42);
@@ -300,9 +302,9 @@ function openThread(id) {
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
-        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>${m.role === 'assistant' ? pageButtons(m) : ''}`).join('')
-      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + (typing ? '<div class="typing">Working on it…</div>' : '');
-    wireCards($('msgs'));
+        : `${m.role === 'user' ? fileChips(m) : ''}${m.text ? `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>` : ''}${m.role === 'assistant' ? pageButtons(m) + fileChips(m) : ''}`).join('')
+      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + jobCards(id) + (typing ? '<div class="typing">Working on it…</div>' : '');
+    wireCards($('msgs')); wireFiles($('msgs'));
     $('msgs').scrollTop = 1e9;
     document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
     document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
@@ -313,11 +315,17 @@ function openThread(id) {
   setTimeout(() => $('box').focus(), 50);
 }
 $('back').onclick = () => { $('thread').classList.add('hidden'); openId = null; if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent(); };
+let sending = false;
 async function send() {
-  const t = $('box').value.trim(); if (!t || !openId) return;
+  const t = $('box').value.trim(), to = openId; if ((!t && !hasPicked()) || !to || sending) return;
+  let files = [];
+  if (hasPicked()) {
+    sending = true; $('sendBtn').disabled = true; toast('Sending…');
+    try { files = await uploadPicked(to); } catch (e) { toast('Those files didn\'t send. Check your connection and try again.'); return; } finally { sending = false; $('sendBtn').disabled = false; }
+  }
   $('box').value = ''; $('box').style.height = '';
-  await db.collection(`users/${uid}/agents/${openId}/messages`).add({ role: 'user', text: t, at: firebase.firestore.FieldValue.serverTimestamp() });
-  db.doc(`users/${uid}/agents/${openId}`).update({ lastText: 'You: ' + t.slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
+  await db.collection(`users/${uid}/agents/${to}/messages`).add({ role: 'user', text: t, ...(files.length ? { files } : {}), at: firebase.firestore.FieldValue.serverTimestamp() });
+  db.doc(`users/${uid}/agents/${to}`).update({ lastText: 'You: ' + (t || (files[0].kind === 'image' ? 'Photo' : files[0].name)).slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
 }
 $('sendBtn').onclick = send;
 const MODES_UI = [
@@ -573,6 +581,7 @@ async function enablePush() {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
 <script src="/pages.js?v=2"></script>
-<script src="/jaxed/photos.js?v=1"></script>
+<script src="/jaxed/photos.js?v=2"></script>
+<script src="/jaxed/files.js?v=1"></script>
 </body>
 </html>

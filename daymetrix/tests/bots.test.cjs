@@ -7,7 +7,7 @@ const users = { t: 'travis@jtxdgroup.com', m: 'member@x.com' };
 const admin = { initializeApp() {}, firestore, auth: () => ({ getUser: async (u) => ({ email: users[u], displayName: u === 't' ? 'Travis D' : 'Mo M' }) }), messaging: () => ({}) };
 const secret = () => ({ value: () => 'x' });
 const fakes = { 'firebase-admin': admin, 'firebase-functions': { logger: { error() {}, info() {}, warn() {} } }, 'firebase-functions/params': { defineSecret: secret },
-  'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
+  'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f, onDocumentWritten: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
   'firebase-functions/v2/https': { onCall: (a, b) => b || a, onRequest: (a, b) => b || a, HttpsError: Error } };
 const load = Module._load; Module._load = function (id, ...r) { return fakes[id] || load.call(this, id, ...r); };
 process.env.DM_RETRY_MS = '1';

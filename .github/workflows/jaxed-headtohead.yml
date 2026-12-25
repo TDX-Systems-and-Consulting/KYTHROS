@@ -16,11 +16,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
+      - run: npm ci
+        working-directory: daymetrix/functions
       - run: node headtohead.cjs
         working-directory: daymetrix/tests
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ONLY: ${{ contains(github.event.head_commit.message, '[only marketing]') && 'jtxd-marketing' || '' }}
+          SUITE: ${{ contains(github.event.head_commit.message, '[big]') && 'big' || '' }}
       - run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
         working-directory: daymetrix/tests
       - uses: actions/upload-artifact@v4

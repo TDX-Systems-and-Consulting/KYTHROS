@@ -30,20 +30,20 @@
     throw new Error('too large');
   }
 
-  // Minimal zip reader: lists the images in a .zip and unpacks each one.
-  async function unzip(file) {
+  // Minimal zip reader: unpacks the images in a .zip, or the parts of a Word/Excel file named by `want`.
+  async function unzip(file, want) {
     if (file.size > 100e6) throw new Error('That zip is too big.');
     const buf = await file.arrayBuffer(), v = new DataView(buf), out = [];
     let e = buf.byteLength - 22;
     while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw new Error('That zip could not be read.');
     let p = v.getUint32(e + 16, true);
-    for (let i = 0, n = Math.min(v.getUint16(e + 10, true), 200); i < n && v.getUint32(p, true) === 0x02014b50; i++) {
+    for (let i = 0, n = Math.min(v.getUint16(e + 10, true), want ? 5000 : 200); i < n && v.getUint32(p, true) === 0x02014b50; i++) {
       const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true);
       const nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
       const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
       p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-      if (!/\.(jpe?g|png|webp)$/i.test(name) || /(^|\/)(\.|__MACOSX)/.test(name) || full > 30e6) continue;
+      if (want ? !want.test(name) || full > 60e6 : !/\.(jpe?g|png|webp)$/i.test(name) || /(^|\/)(\.|__MACOSX)/.test(name) || full > 30e6) continue;
       const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
       let blob = new Blob([new Uint8Array(buf, start, size)]);
       if (how === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
@@ -52,6 +52,8 @@
     }
     return out;
   }
+
+  window.readZip = unzip;
 
   const save = (batch, id, data) => batch.set(db.doc(`users/${uid}/avatars/${id}`), { data, at: firebase.firestore.FieldValue.serverTimestamp() });
 

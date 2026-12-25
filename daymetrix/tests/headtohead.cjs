@@ -6,7 +6,7 @@ const { make, FieldValue } = require('./fake-firestore.cjs');
 const db = make(), firestore = () => db; firestore.FieldValue = FieldValue;
 const admin = { initializeApp() {}, firestore, auth: () => ({ getUser: async () => ({ email: 'travis@jtxdgroup.com', displayName: 'Sam Porter' }), getUserByEmail: async () => ({ uid: 't' }) }), messaging: () => ({}) };
 const secrets = { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, BUFFER_API_KEY: 'unset' };
-const fakes = { 'firebase-admin': admin, 'firebase-functions': { logger: { error: console.error, info() {}, warn() {} } }, 'firebase-functions/params': { defineSecret: (n) => ({ value: () => secrets[n] || 'unset' }) }, 'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f }, 'firebase-functions/v2/https': { onCall: (a, b) => b || a, onRequest: (a, b) => b || a, HttpsError: Error } };
+const fakes = { 'firebase-admin': admin, 'firebase-functions': { logger: { error: console.error, info() {}, warn() {} } }, 'firebase-functions/params': { defineSecret: (n) => ({ value: () => secrets[n] || 'unset' }) }, 'firebase-functions/v2/firestore': { onDocumentCreated: (o, f) => f, onDocumentUpdated: (o, f) => f, onDocumentWritten: (o, f) => f }, 'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f }, 'firebase-functions/v2/https': { onCall: (a, b) => b || a, onRequest: (a, b) => b || a, HttpsError: Error } };
 const load = Module._load; Module._load = function (id, ...r) { return fakes[id] || load.call(this, id, ...r); };
 const real = global.fetch; global.fetch = (u, o) => { if (!String(u).startsWith('https://api.anthropic.com/')) throw new Error('blocked: ' + u); return real(u, o); };
 const S = require('../functions/index.js');
@@ -20,7 +20,7 @@ const ASKS = [
 ];
 (async () => {
   for (const [i, t] of BRAIN.entries()) await db.doc(`users/t/brain/b${i}`).set({ text: t, at: i });
-  const pick = process.env.ONLY ? process.env.ONLY.split(',') : null, out = [];
+  const pick = process.env.SUITE === 'big' ? [] : process.env.ONLY ? process.env.ONLY.split(',') : null, out = [];
   for (const [id, name, lane] of ASKS) await db.doc(`users/t/agents/${id}`).set({ name, lane, instructions: `You are Sam's ${name} bot. ${lane}.` });
   for (const [id, name, , ask] of ASKS) {
     if (pick && !pick.includes(id)) continue;
@@ -30,6 +30,20 @@ const ASKS = [
     for (const p of m.pages || []) pages.push((await db.doc(`users/t/pages/${p.id}`).get()).data());
     const u = (await db.doc('users/t').get()).data(); out.push({ id, name, ask, seconds: Math.round((Date.now() - t0) / 1000), cost: Object.values((u && u.usage) || {})[0]?.[id], reply: m.text, error: !!m.error, pages });
     console.log(`${name}: ${out.at(-1).seconds}s, $${(out.at(-1).cost || 0).toFixed(3)}, ${pages.length} page(s)${m.error ? ', ERROR' : ''}`);
+  }
+  // SUITE=big: a photo to read and a long document to write in the background.
+  if (process.env.SUITE === 'big') {
+    const b64 = fs.readFileSync(path.join(__dirname, 'receipt-sample.jpg')).toString('base64');
+    await db.doc('users/t/files/rcpt').set({ name: 'receipt.jpg', kind: 'image', type: 'image/jpeg', size: 1, parts: 1, aid: 'office-manager' }); await db.doc('users/t/files/rcpt/parts/0').set({ d: b64 });
+    const ask = async (id, text, files) => { const t0 = Date.now(); await db.collection(`users/t/agents/${id}/messages`).add({ role: 'user', text, ...(files ? { files } : {}), at: FieldValue.serverTimestamp() }); await S.agentReply({ params: { uid: 't', aid: id }, data: { data: () => ({ role: 'user', text }) } }); const m = (await db.collection(`users/t/agents/${id}/messages`).orderBy('at', 'desc').limit(1).get()).docs[0].data(); console.log(id, Math.round((Date.now() - t0) / 1000) + 's'); return { id, ask: text, seconds: Math.round((Date.now() - t0) / 1000), reply: m.text, error: !!m.error, pages: [], files: m.files }; };
+    out.push(await ask('office-manager', 'Log this for me. What did I spend and on what job? Does the math add up?', [{ id: 'rcpt', name: 'receipt.jpg', kind: 'image' }]));
+    const r = await ask('bible-study', 'Make me a printable study binder for the whole book of James, one section per chapter, with room to write.'); out.push(r);
+    const t0 = Date.now(); let j, n = 0;
+    do { const d = (await db.collection('users/t/jobs').get()).docs[0]; if (!d) break; j = d.data(); if (j.status !== 'running') break; if (j.leaseUntil > Date.now()) { await new Promise((k) => setTimeout(k, 5000)); continue; } await S.jobStep({ params: { uid: 't', id: d.id }, data: { after: { data: () => j } } }); } while (++n < 40);
+    j = (await db.collection('users/t/jobs').get()).docs[0]?.data(); console.log('job', j && j.status, j && j.phase, Math.round((Date.now() - t0) / 1000) + 's', '$' + ((j && j.cost) || 0).toFixed(2), 'fixed', j && j.fixed, JSON.stringify(j && j.error));
+    const m = (await db.collection('users/t/agents/bible-study/messages').orderBy('at', 'desc').limit(1).get()).docs[0].data(); let pdf = '';
+    if (j && j.file) for (const p of (await db.collection(`users/t/files/${j.file.id}/parts`).get()).docs) pdf += p.data().d;
+    out.push({ id: 'job', title: j && j.title, brief: j && j.brief, sections: j && j.sections, fixes: j && j.fixes, seconds: Math.round((Date.now() - t0) / 1000), cost: j && j.cost, reply: m.text, pdf, pages: [] });
   }
   fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1));
 })();

@@ -39,7 +39,7 @@ const cleanPath = (p) => String(p || '').replace(/^\/+/, '').replace(/\.\.+\//g,
 async function fileIn(REPO, path, ref) { return gh(`/repos/${REPO}/contents/${enc(path)}?ref=${encodeURIComponent(ref || BRANCH)}`, { accept: 'application/vnd.github.raw', raw: true }); }
 
 // The parts that keep the bots safe can't be changed by a bot, even with an Approve tap.
-const GUARDED = /^daymetrix\/(firestore\.rules|firebase\.json|tests\/.*|functions\/(approvals|accounts|jmdev|health|package|package-lock)\.(js|json))$/;
+const GUARDED = /^daymetrix\/(firestore\.rules|firebase\.json|tests\/.*|functions\/(approvals|accounts|jmdev|health|jobs|files|package|package-lock)\.(js|json))$/;
 function blocked(path, app) {
   // 'daymetrix/./x' or 'a//b' name the same file as the plain path, so odd paths are refused outright.
   if (path.split('/').some((x) => x === '' || x === '.' || x === '..')) return 'Write the plain file path.';
