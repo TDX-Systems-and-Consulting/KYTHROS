@@ -15,7 +15,7 @@ const F = path.join(__dirname, '../functions/');
 const server = require(F + 'index.js'), P = require(F + 'pages.js'), M = require(F + 'models.js');
 
 let calls = [], script = [];
-global.fetch = async (url, o) => { const body = JSON.parse(o.body); calls.push(structuredClone(body)); const r = script.shift(); if (!r) throw new Error('unexpected Claude call');
+global.fetch = async (url, o) => { const body = JSON.parse(o.body); if (Array.isArray(body.system)) body.system = body.system.map((x) => x.text).join('\n\n'); calls.push(structuredClone(body)); const r = script.shift(); if (!r) throw new Error('unexpected Claude call');
   return r.status ? { ok: false, status: r.status, text: async () => 'nope' } : { ok: true, json: async () => ({ usage: { input_tokens: 1000, output_tokens: 100 }, stop_reason: 'end_turn', ...r }) }; };
 const say = (t) => ({ content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: t }] });
 const use = (name, input) => ({ stop_reason: 'tool_use', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'tool_use', id: 'u1', name, input }] });
@@ -81,8 +81,10 @@ test('private lanes stay private in both directions', async () => {
   await talk('t', 'credit-coach', 'hi', [say('hi')]); assert.doesNotMatch(calls[0].system, /Secret budget|INK texts/);
   await talk('t', 'budget', 'hi', [say('hi')]); assert.match(calls[0].system, /Secret budget/);
 });
-test('everyone else stays on Sonnet with the old settings, including a customer\'s Life CEO', async () => {
-  await talk('t', 'marketing', 'hi', [say('hi')]); assert.equal(calls[0].model, 'claude-sonnet-5-5'); assert.equal(calls[0].thinking, undefined); assert.equal(calls[0].max_tokens, 4000);
+test('the owner\'s bots all chat on Opus with thinking; routines and customers stay on Sonnet', async () => {
+  await talk('t', 'marketing', 'hi', [say('hi')]); assert.equal(calls[0].model, 'claude-opus-5-6'); assert.deepEqual(calls[0].thinking, { type: 'adaptive' }); assert.equal(calls[0].max_tokens, 16000);
+  assert.equal(M.settingsFor({ aid: 'marketing', agent: {}, owner: true, routine: { name: 'x' } }).model, 'claude-sonnet-5-5');
+  assert.equal(M.settingsFor({ aid: 'marketing', agent: { model: 'claude-sonnet-5-5' }, owner: true }).model, 'claude-sonnet-5-5');
   await talk('m', 'life-ceo', 'hi', [say('hi')]); assert.equal(calls[0].model, 'claude-sonnet-5-5');
 });
 test('a thinking mode asks Opus for more effort', async () => { await talk('t', 'life-ceo', '[Mode: Strategic Advisor] what next?', [say('x')]); assert.equal(calls[0].output_config.effort, 'high'); });

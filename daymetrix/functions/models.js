@@ -1,6 +1,7 @@
 // OPUS_THINKING_V1 (Travis 12/22/26): which Claude model each reply uses, how hard it
-// thinks, and what it costs. Life CEO (owner account) and the JobsMetrix builder run on
-// Opus with adaptive thinking; everyone else stays on the default model.
+// thinks, and what it costs. OPUS_CHAT_V1 (12/25/26): on the owner account every bot answers the
+// owner's own messages on Opus with adaptive thinking. Scheduled routines stay on the default model
+// (except Life CEO's), and so do member accounts.
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const OPUS = 'claude-opus-5-6';
 
@@ -14,7 +15,7 @@ const SEARCH_COST = 0.01;
 // Returns { model, maxTokens, extra } where extra is merged into the API request.
 function settingsFor({ aid, agent, owner, builder, mode, routine }) {
   if (builder) return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } } };
-  if (owner && aid === 'life-ceo') {
+  if (owner && (aid === 'life-ceo' || (!routine && !(agent && agent.model)))) {
     // A thinking mode (the lightning button) asks for the deepest answer; plain chat and routines stay quicker.
     const effort = mode && !routine ? 'high' : 'medium';
     return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort } } };

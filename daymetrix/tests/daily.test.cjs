@@ -189,3 +189,40 @@ test('a monthly credit starts over after its end date', async () => {
   await ref.update({ renewsOn: '2027-01-31' }); await H.renew({ ref, today: '2027-02-01' }); assert.equal((await ref.get()).data().renewsOn, '2027-02-28');
 });
 test('Central time is right in summer and winter', () => { assert.equal(new Date(B.centralTime('2027-07-01T09:00')).toISOString(), '2027-07-01T14:00:00.000Z'); assert.equal(new Date(B.centralTime('2027-01-01T09:00')).toISOString(), '2027-01-01T15:00:00.000Z'); });
+
+// --- BETTER_V1: finished pages, real formatting, stronger rules
+const P = require(F + 'pages.js'), fs = require('node:fs'), vm = require('node:vm');
+const PLAN = { title: 'Launch week', subtitle: 'Sample', blocks: [
+  { type: 'stats', stats: [{ value: '7', label: 'Posts' }] }, { type: 'note', label: 'Bottom line', text: '**Go.**', tone: 'tip' },
+  { type: 'table', label: 'Costs', columns: ['Item', 'Cost'], rows: [['Ads', '$50'], ['Total', '$50']] },
+  { type: 'tabs', label: 'Week', check: true, tabs: [{ title: 'Mon', items: [{ label: '9 AM', text: 'Post' }] }, { title: 'Tue', items: [{ label: '9 AM', text: 'Post' }] }] },
+  { type: 'chart', label: 'Reach', points: [{ label: 'W1', value: 10 }] }, { type: 'links', label: 'Sources', links: [{ label: 'Bad', url: 'javascript:alert(1)' }, { label: 'Good', url: 'https://example.com/a' }] }] };
+test('a finished page saves, with nothing Firestore refuses and no unsafe links', async () => {
+  await talk('t', 'jtxd-marketing', 'plan my week', [use('page_save', PLAN), say('Done.')]);
+  const d = (await db.collection('users/t/pages').where('title', '==', 'Launch week').get()).docs[0], b = d.data().blocks;
+  const nested = (v, inList) => Array.isArray(v) ? inList || v.some((x) => nested(x, true)) : v && typeof v === 'object' ? Object.values(v).some((x) => nested(x, false)) : false;
+  assert.equal(nested(b, false), false, 'no list directly inside a list'); assert.deepEqual(b.at(-1).links.map((l) => l.label), ['Good']);
+  const ids = b[3].tabs.flatMap((t) => t.items.map((i) => i.id)); assert.equal(new Set(ids).size, 2);
+  await talk('t', 'jtxd-marketing', 'did monday', [use('page_log', { id: d.id, block: b[3].id, item: ids[0] }), say('ok')]); assert.match(toolResult(), /marked done/);
+  await talk('t', 'jtxd-marketing', 'hi', [say('ok')]); assert.match(asked[0].system[1].text, /Week: 1 of 2 done/);
+});
+test('half-built pages are refused so the bot fills them in', () => {
+  const bad = (b) => P.cleanBlocks([b]).error;
+  assert.match(bad({ type: 'tabs', label: 'W', tabs: [{ title: 'Mon', items: [{ text: 'x' }] }, { title: 'Tue', items: [] }] }), /"Tue" is empty/);
+  assert.match(bad({ type: 'table', label: 'T', columns: ['A'], rows: [] }), /needs rows/);
+  assert.match(bad({ type: 'chart', label: 'C', points: [{ label: 'a', value: 'lots' }] }), /a number/);
+});
+test('every bot is told to finish the job and to leave food targets to the care team', async () => {
+  await talk('t', 'budget', 'x', [say('ok')]); const s = asked[0].system;
+  assert.match(s[0].text, /FINISH_V1/); assert.match(s[0].text, /HEALTH_V1/); assert.deepEqual(s[0].cache_control, { type: 'ephemeral' });
+  assert.doesNotMatch(s[0].text, /^Now:/m, 'the clock is not in the reusable part'); assert.match(s[1].text, /^Now:/);
+});
+test('chat formatting is real, and nothing a bot repeats can run', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../public/pages.js'), 'utf8'), a = src.indexOf('  const inline ='), z = src.indexOf('  // A column is numbers');
+  const w = {}; vm.runInNewContext(src.slice(a, z), { window: w, esc: (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
+  const h = w.rich('## Hi\n**Bold** text\n- one\n- two\n\n1. a\n\n2. b\n\n| A | B |\n|---|---|\n| 1 | 2 |');
+  for (const x of ['<h4>Hi</h4>', '<b>Bold</b>', '<li>one</li><li>two</li></ul>', '<li>a</li><li>b</li></ol>', '<td>2</td>']) assert.ok(h.includes(x), x);
+  const e = w.rich('<img src=x onerror=alert(1)> [x](javascript:alert(1)) [y](https://a.co/"onmouseover="x) **<script>**');
+  assert.doesNotMatch(e, /<img|<script|href="javascript|"onmouseover/);
+  assert.equal(w.rich('5 * 3 * 2'), '<div class="rich"><p>5 * 3 * 2</p></div>');
+});

@@ -268,7 +268,7 @@ function renderHome() {
       ${face(a, 58)}
       <div class="meta">
         <div class="l1"><span class="nm">${esc(a.name)}</span><span class="tm">${when(a.lastAt)}</span></div>
-        <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${isTyping(a) ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(a.lastText || a.lane || '')}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
+        <div class="l2">${a.private ? '<span class="lock">🔒</span>' : ''}${isTyping(a) ? '<span class="tx">typing…</span>' : `<span class="tx">${esc(String(a.lastText || a.lane || '').replace(/\*\*|__|`|^#+ /g, ''))}</span>`}${a.unread ? '<span class="udot"></span>' : ''}</div>
       </div>
     </div>`).join('') + meRow();
   if ($('meRow')) $('meRow').onclick = showSettings;
@@ -300,8 +300,8 @@ function openThread(id) {
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
-        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${esc(m.text)}</div>${m.role === 'assistant' ? pageButtons(m) : ''}`).join('')
-      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + (typing ? '<div class="typing">typing…</div>' : '');
+        : `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>${m.role === 'assistant' ? pageButtons(m) : ''}`).join('')
+      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + (typing ? '<div class="typing">Working on it…</div>' : '');
     wireCards($('msgs'));
     $('msgs').scrollTop = 1e9;
     document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
@@ -572,7 +572,7 @@ async function enablePush() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
-<script src="/pages.js?v=1"></script>
+<script src="/pages.js?v=2"></script>
 <script src="/jaxed/photos.js?v=1"></script>
 </body>
 </html>

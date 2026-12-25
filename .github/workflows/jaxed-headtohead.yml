@@ -1,0 +1,21 @@
+name: Jaxed head-to-head test
+# Runs the bots' real answers for a made-up contractor. Never deploys. Only runs on the jaxed-test branch.
+on:
+  push:
+    branches: [jaxed-test]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node headtohead.cjs
+        working-directory: daymetrix/tests
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: { name: headtohead, path: daymetrix/tests/headtohead.json, retention-days: 7 }

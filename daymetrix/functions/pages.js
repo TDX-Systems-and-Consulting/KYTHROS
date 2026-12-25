@@ -6,7 +6,8 @@
 //   users/{uid}/pages/{pid}/entries/{eid}  log rows
 const { chicagoParts } = require('./schedule');
 
-const MAX_PAGES = 40, MAX_BLOCKS = 12;
+const MAX_PAGES = 200, MAX_BLOCKS = 40, MAX_SIZE = 250000;
+const para = (v, n) => String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, n);
 const str = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 const slug = (v) => str(v, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const num = (v, d) => (v !== '' && v != null && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -21,6 +22,7 @@ function uniqueId(want, fallback, used) {
   used.add(id); return id;
 }
 
+const BLOCK_TYPES = ['stats', 'note', 'table', 'tabs', 'chart', 'links', 'checklist', 'counter', 'log'];
 // Clean a list of blocks from an agent. Returns { blocks } or { error }.
 function cleanBlocks(raw) {
   if (!Array.isArray(raw) || !raw.length) return { error: 'blocks must be a list with at least one block.' };
@@ -30,9 +32,15 @@ function cleanBlocks(raw) {
     if (!b || typeof b !== 'object') return { error: 'Every block must be an object.' };
     const label = str(b.label, 80);
     if (b.type === 'note') {
-      const text = String(b.text == null ? '' : b.text).trim().slice(0, 4000);
+      const text = para(b.text, 12000);
       if (!text) return { error: 'A note block needs text.' };
-      blocks.push({ id: uniqueId(b.id, label || 'note', used), type: 'note', label, text }); continue;
+      blocks.push({ id: uniqueId(b.id, label || 'note', used), type: 'note', label, text, ...(['tip', 'warning'].includes(b.tone) ? { tone: b.tone } : {}) }); continue;
+    }
+    // PAGES_V2: finished pages, not just trackers.
+    if (b.type === 'stats') {
+      const stats = (Array.isArray(b.stats) ? b.stats : []).slice(0, 8).map((s) => ({ value: str(s && s.value, 24), label: str(s && s.label, 60) })).filter((s) => s.value && s.label);
+      if (!stats.length) return { error: 'A stats block needs stats, each with a value and a label.' };
+      blocks.push({ id: uniqueId(b.id, label || 'stats', used), type: 'stats', label, stats }); continue;
     }
     if (!label) return { error: `The ${str(b.type, 20) || 'unknown'} block needs a label.` };
     const id = uniqueId(b.id, label, used);
@@ -57,8 +65,35 @@ function cleanBlocks(raw) {
       }
       if (!fields.length) return { error: `Log "${label}" needs fields.` };
       blocks.push({ id, type: 'log', label, fields });
-    } else return { error: `Unknown block type "${str(b.type, 20)}". Use counter, checklist, log or note.` };
+    } else if (b.type === 'table') {
+      const columns = (Array.isArray(b.columns) ? b.columns : []).slice(0, 8).map((c) => str(c, 60));
+      if (!columns.length || columns.some((c) => !c)) return { error: `Table "${label}" needs a name for every column (8 at most).` };
+      // Firestore can't hold a list inside a list, so each row is stored as { cells: [...] }.
+      const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 200).map((r) => Array.isArray(r) ? r : (r && r.cells) || []).filter((r) => r.length).map((r) => ({ cells: columns.map((_, i) => str(r[i], 400)) }));
+      if (!rows.length) return { error: `Table "${label}" needs rows.` };
+      blocks.push({ id, type: 'table', label, columns, rows });
+    } else if (b.type === 'tabs') {
+      const tabIds = new Set(), itemIds = new Set(), tabs = [];
+      for (const t of (Array.isArray(b.tabs) ? b.tabs : []).slice(0, 31)) {
+        const title = str(t && t.title, 40); if (!title) return { error: `Every tab in "${label}" needs a title.` };
+        const items = (Array.isArray(t.items) ? t.items : []).slice(0, 40).filter((i) => i && str(i.text, 600))
+          .map((i) => ({ id: uniqueId(i.id, `${title} ${str(i.label, 20) || str(i.text, 20)}`, itemIds), label: str(i.label, 40), text: str(i.text, 600), detail: str(i.detail, 600) }));
+        if (!items.length) return { error: `Tab "${title}" is empty. Fill in every tab.` };
+        tabs.push({ id: uniqueId(t.id, title, tabIds), title, summary: str(t.summary, 300), items });
+      }
+      if (!tabs.length) return { error: `"${label}" needs tabs.` };
+      blocks.push({ id, type: 'tabs', label, check: b.check === true, tabs });
+    } else if (b.type === 'chart') {
+      const points = (Array.isArray(b.points) ? b.points : []).slice(0, 60).map((q) => ({ label: str(q && q.label, 24), value: num(q && q.value, null) }));
+      if (!points.length || points.some((q) => q.value == null || !q.label)) return { error: `Chart "${label}" needs points, each with a label and a number.` };
+      blocks.push({ id, type: 'chart', label, kind: b.kind === 'line' ? 'line' : 'bar', unit: str(b.unit, 8), points });
+    } else if (b.type === 'links') {
+      const links = (Array.isArray(b.links) ? b.links : []).slice(0, 30).map((l) => ({ label: str(l && l.label, 120), url: str(l && l.url, 600) })).filter((l) => l.label && /^https:\/\/[^\s"'<>]+$/.test(l.url));
+      if (!links.length) return { error: `Links "${label}" needs links, each with a label and an https address.` };
+      blocks.push({ id, type: 'links', label, links });
+    } else return { error: `Unknown block type "${str(b.type, 20)}". Use ${BLOCK_TYPES.join(', ')}.` };
   }
+  if (JSON.stringify(blocks).length > MAX_SIZE) return { error: 'That page is too big. Split it into two pages.' };
   return { blocks };
 }
 
@@ -74,6 +109,7 @@ function summary(page, dayDoc, allDoc) {
     if (b.type === 'counter') { const n = ((src || {}).counts || {})[b.id] || 0; parts.push(`${b.label}: ${n}${b.goal ? ' of ' + b.goal : ''} ${b.period === 'total' ? 'total' : 'today'}`); }
     if (b.type === 'checklist') { const c = ((src || {}).checks || {})[b.id] || {}; parts.push(`${b.label}: ${b.items.filter((i) => c[i.id]).length} of ${b.items.length} done`); }
     if (b.type === 'log') parts.push(`${b.label}: log`);
+    if (b.type === 'tabs' && b.check) { const c = ((allDoc || {}).checks || {})[b.id] || {}, all = b.tabs.flatMap((t) => t.items); parts.push(`${b.label}: ${all.filter((i) => c[i.id]).length} of ${all.length} done`); }
   }
   return parts.join('; ');
 }
@@ -81,13 +117,23 @@ function summary(page, dayDoc, allDoc) {
 const PAGE_TOOLS = [
   {
     name: 'page_save',
-    description: 'Build a page, tracker or checklist for the user right now, or change one (pass id). It is saved to their account, works on their phone, and keeps every tap. Build it yourself with this when they ask for a tracker, counter, checklist, log, scoreboard or simple page; do not file a build request for those. Blocks, in the order shown: counter (big + and - buttons; daily counters get a 14-day chart), checklist (reset daily or never), log (a small form that saves rows), note (plain text). To change a page, page_read it first, then send ALL its blocks with the same ids, because ids are what the saved numbers hang on. It cannot send, post or pull outside data.',
+    description: 'Build a finished page for the user right now, or change one (pass id). It is saved to their account, works on their phone, and can be printed, saved as a PDF or shared. Use it for anything they will come back to: a plan, schedule, comparison, budget, research report, study guide, checklist, tracker. Do not file a build request for those. Build a page someone would be glad to be handed: open with stats or a short note that gives the bottom line, then the full content, then what to do next. Fill in everything: every day, every row, every step. Blocks, in the order shown: stats (headline numbers), note (text; tone tip or warning stands out), table (comparisons, budgets, lists), tabs (one tab per day, week, step or option; Mon-Sun tabs open on today; check:true adds saved checkboxes), chart (bar or line of real numbers), links (sources, https only), checklist (things to do or buy), counter (big + and - buttons; daily counters get a 14-day chart), log (a small form whose rows are kept). Add numbers up yourself and check the totals before saving. When changing a page, page_read it first and send every block with its id, or saved taps are lost from view.',
     input_schema: { type: 'object', properties: {
       id: { type: 'string', description: 'Existing page id to change; omit to create a new page' },
       title: { type: 'string' },
+      subtitle: { type: 'string', description: 'One line: who or what it is for, and the dates' },
       blocks: { type: 'array', items: { type: 'object', properties: {
         id: { type: 'string', description: 'Keep the existing id when changing a page' },
-        type: { type: 'string', enum: ['counter', 'checklist', 'log', 'note'] },
+        type: { type: 'string', enum: BLOCK_TYPES },
+        stats: { type: 'array', items: { type: 'object', properties: { value: { type: 'string' }, label: { type: 'string' } }, required: ['value', 'label'] }, description: 'stats: up to 8 headline numbers' },
+        columns: { type: 'array', items: { type: 'string' }, description: 'table' },
+        rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'table: one list of cells per row, in column order' },
+        check: { type: 'boolean', description: 'tabs: true gives every item a checkbox that is saved' },
+        tabs: { type: 'array', items: { type: 'object', properties: { title: { type: 'string', description: 'Short: Mon, Week 1, Step 1' }, summary: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { label: { type: 'string', description: 'Short tag: a time or a category' }, text: { type: 'string' }, detail: { type: 'string', description: 'Smaller second line' } }, required: ['text'] } } }, required: ['title', 'items'] }, description: 'tabs' },
+        kind: { type: 'string', enum: ['bar', 'line'], description: 'chart' }, unit: { type: 'string', description: 'chart: $ or %' },
+        points: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' } }, required: ['label', 'value'] }, description: 'chart' },
+        links: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, url: { type: 'string' } }, required: ['label', 'url'] } },
+        tone: { type: 'string', enum: ['tip', 'warning'], description: 'note: makes it stand out' },
         label: { type: 'string' },
         goal: { type: 'number', description: 'counter: target number' },
         step: { type: 'number', description: 'counter: how much one tap adds (default 1)' },
@@ -95,7 +141,7 @@ const PAGE_TOOLS = [
         items: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['text'] }, description: 'checklist' },
         reset: { type: 'string', enum: ['daily', 'never'], description: 'checklist' },
         fields: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: ['text', 'number', 'date', 'choice'] }, choices: { type: 'array', items: { type: 'string' } } }, required: ['label', 'kind'] }, description: 'log' },
-        text: { type: 'string', description: 'note' },
+        text: { type: 'string', description: 'note: may use **bold**, - bullets and ## headings' },
       }, required: ['type'] } },
     }, required: ['title', 'blocks'] },
   },
@@ -139,20 +185,21 @@ async function runPageTool({ db, FieldValue, audit, uid, aid, agent, name, input
 
   if (name === 'page_save') {
     const title = str(input.title, 80); if (!title) return 'The page needs a title.';
+    const subtitle = str(input.subtitle, 200);
     const c = cleanBlocks(input.blocks); if (c.error) return c.error;
     if (input.id) {
       if (!found) return 'No page with that id. Check the Pages list.';
       if (!canEdit(cur.data(), aid, agent)) return `${cur.data().agentName} made that page. Use handoff to ask them to change it.`;
       const keep = new Map(c.blocks.map((b) => [b.id, b.type]));
-      const lost = (cur.data().blocks || []).filter((b) => b.type !== 'note' && keep.get(b.id) !== b.type).map((b) => b.label);
-      await cur.ref.update({ title, blocks: c.blocks, updatedAt: FieldValue.serverTimestamp() });
+      const lost = (cur.data().blocks || []).filter((b) => (['counter', 'checklist', 'log'].includes(b.type) || b.check) && keep.get(b.id) !== b.type).map((b) => b.label);
+      await cur.ref.update({ title, ...(input.subtitle != null ? { subtitle } : {}), blocks: c.blocks, updatedAt: FieldValue.serverTimestamp() });
       await audit(uid, { agent: aid, type: 'page_change', page: pid, title });
       ctx.pages.set(pid, title);
       return `Updated "${title}".${lost.length ? ` No longer shown: ${lost.join(', ')} (its saved numbers are kept; send the same block id to bring it back).` : ''} An Open button is under your message.`;
     }
     const n = (await col.where('archived', '==', false).get()).size;
     if (n >= MAX_PAGES) return `The user already has ${MAX_PAGES} pages. Ask which one to remove first.`;
-    const ref = await col.add({ title, blocks: c.blocks, agentId: aid, agentName: agent.name || aid, private: !!agent.private, archived: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    const ref = await col.add({ title, subtitle, blocks: c.blocks, agentId: aid, agentName: agent.name || aid, private: !!agent.private, archived: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     await audit(uid, { agent: aid, type: 'page_create', page: ref.id, title });
     ctx.pages.set(ref.id, title);
     return `Built "${title}" (id ${ref.id}). It is live now: an Open button is under your message, and it stays under the Pages button. Block ids: ${c.blocks.map((b) => b.id).join(', ')}.`;
@@ -169,7 +216,7 @@ async function runPageTool({ db, FieldValue, audit, uid, aid, agent, name, input
     ]);
     const hist = {}; days.docs.forEach((d) => { if (d.id === 'all' || d.id >= from) { const v = d.data(); hist[d.id] = { counts: v.counts || {}, checks: v.checks || {} }; } });
     ctx.pages.set(pid, page.title);
-    return JSON.stringify({ id: pid, title: page.title, madeBy: page.agentName, today: dayKey(), blocks: page.blocks, history: hist, rows: rows.docs.map((d) => d.data()).filter((r) => r.day >= from).map((r) => ({ block: r.block, day: r.day, values: r.values })) }).slice(0, 30000);
+    return JSON.stringify({ id: pid, title: page.title, subtitle: page.subtitle || '', madeBy: page.agentName, today: dayKey(), blocks: page.blocks, history: hist, rows: rows.docs.map((d) => d.data()).filter((r) => r.day >= from).map((r) => ({ block: r.block, day: r.day, values: r.values })) }).slice(0, 120000);
   }
 
   // page_log
@@ -191,6 +238,11 @@ async function runPageTool({ db, FieldValue, audit, uid, aid, agent, name, input
     const on = input.done !== false;
     await cur.ref.collection('days').doc(b.reset === 'daily' ? day : 'all').set({ checks: { [b.id]: { [it.id]: on } }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     done = `"${it.text}" marked ${on ? 'done' : 'not done'}.`;
+  } else if (b.type === 'tabs' && b.check) {
+    const all = b.tabs.flatMap((t) => t.items), it = all.find((i) => i.id === String(input.item || '')); if (!it) return `Which item? This block has: ${all.map((i) => i.id).join(', ')}.`;
+    const on = input.done !== false;
+    await cur.ref.collection('days').doc('all').set({ checks: { [b.id]: { [it.id]: on } }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    done = `"${it.text}" marked ${on ? 'done' : 'not done'}.`;
   } else if (b.type === 'log') {
     const values = {};
     for (const f of b.fields) {
@@ -203,7 +255,7 @@ async function runPageTool({ db, FieldValue, audit, uid, aid, agent, name, input
     if (!Object.keys(values).length) return `Nothing to log. Fields: ${b.fields.map((f) => f.id).join(', ')}.`;
     await cur.ref.collection('entries').add({ block: b.id, day, values, at: FieldValue.serverTimestamp() });
     done = `Added a row to ${b.label}.`;
-  } else return 'That block is a note; there is nothing to log on it.';
+  } else return 'Nothing to log on that block. To change what it says, use page_save.';
   await audit(uid, { agent: aid, type: 'page_log', page: pid, block: b.id });
   ctx.pages.set(pid, page.title);
   return done;
