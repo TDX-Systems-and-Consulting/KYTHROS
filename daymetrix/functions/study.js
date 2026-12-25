@@ -32,7 +32,7 @@ function kit(info) {
   // text -> words made of same-style pieces, so punctuation never separates from its word
   K.lay = (text, set, size, width, sp = 0) => {
     const S = SETS[set], words = [[]]; let bold = false, it = false;
-    for (const tok of String(text == null ? '' : text).replace(/\s+/g, ' ').trim().split(/(\*\*|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])|(?<=—))/)) {
+    for (const tok of String(text == null ? '' : text).replace(/\s+/g, ' ').trim().replace(/([\u0590-\u05ff]) (?=[\u0590-\u05ff])/g, '$1\u00a0').split(/(\*\*|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])|(?<=—))/)) {
       if (!tok) { continue; } if (tok === '**') { bold = !bold; continue; } if (tok === '*') { it = !it; continue; }
       const face = S[(bold ? 1 : 0) + (it ? 2 : 0)];
       for (const part of tok.split(/( )/)) {
@@ -40,7 +40,7 @@ function kit(info) {
         for (const bit of part.split(/(?<=—)/)) {
           const w = words[words.length - 1]; if (w.length && /—$/.test(w[w.length - 1].t)) { const nw = []; nw.glue = true; words.push(nw); }
           const cur = words[words.length - 1];
-          for (const ch of bit) { const f = has(face, ch) ? face : has('x', ch) ? 'x' : null; if (!f) continue; const e = cur[cur.length - 1]; if (e && e.f === f && e.bold === bold) e.t += ch; else cur.push({ t: ch, f, bold }); }
+          for (const ch of bit) { const f = ch === '\u00a0' && cur.length && cur[cur.length - 1].f === 'x' ? 'x' : has(face, ch) ? face : has('x', ch) ? 'x' : null; if (!f) continue; const e = cur[cur.length - 1]; if (e && e.f === f && e.bold === bold) e.t += ch; else cur.push({ t: ch, f, bold }); }
         }
       }
     }
