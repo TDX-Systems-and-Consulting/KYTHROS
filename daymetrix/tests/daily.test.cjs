@@ -295,3 +295,6 @@ test('PDF layout: links, very long words, Hebrew, emoji, wide tables and endless
   const body = 'See [the site](https://example.com/a), *Proverbs*, and https://example.com/' + 'long-'.repeat(60) + '\n\n\u05d7\u05e1\u05d3 \ud83d\ude42\n\n| ' + 'A | '.repeat(8) + '\n|' + '---|'.repeat(8) + '\n| ' + 'some longer words here | '.repeat(8) + '\n\n' + '## H\n**L**\n\n1. Q?\n\n___\n___\n\n'.repeat(80);
   const r = await makePdf({ title: 'T', sections: [{ title: 'A', body }, { title: '', body: 'x' }, { title: 'C', body: '' }, { title: 'D', body: '| only | head |\n|---|---|' }] }); assert.ok(r.pages > 10 && r.pages < 60, String(r.pages)); assert.ok(r.buffer.length > 5000);
 });
+test('PDF text keeps line breaks, so a verse and its reference never run together', () => {
+  assert.equal(require(F + 'pdf.js').plain('deceiving your own selves.\nJames 1:22'), 'deceiving your own selves.\nJames 1:22');
+});

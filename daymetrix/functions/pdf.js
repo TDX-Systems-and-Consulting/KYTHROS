@@ -13,7 +13,7 @@ function byFont(text, face) {
   const out = []; const fs_ = load();
   for (const ch of String(text)) {
     const cp = ch.codePointAt(0);
-    const f = cp < 0x250 && cp >= 0x20 || fs_[face].font.hasGlyphForCodePoint(cp) ? face : fs_.x.font.hasGlyphForCodePoint(cp) ? 'x' : null;
+    const f = cp < 0x250 && cp >= 0x20 || cp === 10 || cp === 9 || fs_[face].font.hasGlyphForCodePoint(cp) ? face : fs_.x.font.hasGlyphForCodePoint(cp) ? 'x' : null;
     if (!f) continue;
     if (out.length && out[out.length - 1].f === f) out[out.length - 1].t += ch; else out.push({ f, t: ch });
   }
@@ -89,12 +89,13 @@ function makePdf(d) {
   }
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
-  const LINE = /^\s*_{3,}\s*$/, HEAD = /^\s*#{1,6}\s/, LABEL = /^\s*\*\*[^*]{1,70}\*\*:?\s*$/;
+  const LINE = /^\s*_{3,}\s*$/, HEAD = /^\s*#{1,6}\s/, LABEL = /^\s*\*\*[^*]{1,70}\*\*:?\s*$/, SHORT = /^\s*\*\*[^*]{1,30}\*\*:?\s.{1,60}$/;
   // How much must stay together starting at line i: headings and labels with the start of what they introduce,
   // and a question with the lines to answer it on.
   function together(L, i, depth = 0) {
     while (i < L.length && !L[i].trim()) i++; if (i >= L.length || depth > 4) return 0; const l = L[i];
-    if (HEAD.test(l)) return (/^\s*#{1,2}\s/.test(l) ? 36 : 26) + together(L, i + 1, depth + 1);
+    if (HEAD.test(l)) { let k = i + 1; while (k < L.length && !L[k].trim()) k++; const own = /^\s*#{1,2}\s/.test(l) ? 36 : 26;
+      return own + (k < L.length && SHORT.test(L[k]) ? 24 + together(L, k + 1, depth + 1) : together(L, i + 1, depth + 1)); } // "Read: James 1:5-11" under a heading is not enough on its own
     if (LABEL.test(l)) return 24 + together(L, i + 1, depth + 1);
     if (LINE.test(l)) { let n = 0; while (i < L.length && (LINE.test(L[i]) || !L[i].trim())) if (LINE.test(L[i++])) n++; return Math.min(n, 4) * 26; }
     if (/^\s*\|/.test(l)) return 70;
@@ -165,4 +166,4 @@ function makePdf(d) {
   doc.end();
   return done.then((buffer) => ({ buffer, pages: range.count }));
 }
-module.exports = { makePdf, COLORS: Object.keys(COLORS) };
+module.exports = { makePdf, plain, COLORS: Object.keys(COLORS) };
