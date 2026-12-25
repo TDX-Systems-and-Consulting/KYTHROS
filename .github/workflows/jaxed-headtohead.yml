@@ -23,8 +23,10 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ONLY: ${{ contains(github.event.head_commit.message, '[only marketing]') && 'jtxd-marketing' || '' }}
+          BOOK: ${{ contains(github.event.head_commit.message, 'book:Jeremiah') && 'Jeremiah' || '' }}
           SUITE: ${{ contains(github.event.head_commit.message, '[study]') && 'study' || contains(github.event.head_commit.message, '[big]') && 'big' || '' }}
-      - run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
+      - if: always()
+        run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
         working-directory: daymetrix/tests
       - uses: actions/upload-artifact@v4
         with: { name: headtohead, path: daymetrix/tests/headtohead.json, retention-days: 7 }
