@@ -2,7 +2,7 @@
 //   Study binder: cover, five-page book breakdown, then four pages per chapter (cover, two of exposition, formation).
 //   Monthly packet: reading plan, one pre-labeled fill-in sheet per day, monthly reflection.
 // The AI writes only the words, as JSON in a fixed shape; this file checks the shape, fits it to its pages and draws it.
-const PDFDocument = require('pdfkit'), fontkit = require('fontkit'), fs = require('node:fs'), path = require('node:path');
+const PDFDocument = require('pdfkit'), fontkit = require('fontkit'), fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib');
 const FILES = { g: 'EBGaramond_400Regular.ttf', gi: 'EBGaramond_400Regular_Italic.ttf', gs: 'EBGaramond_600SemiBold.ttf', gsi: 'EBGaramond_600SemiBold_Italic.ttf', gb: 'EBGaramond_700Bold.ttf', lb: 'LibreBaskerville_400Regular.ttf', ci: 'CormorantGaramond_500Medium_Italic.ttf', r: 'Inter-Regular.otf', b: 'Inter-Bold.otf', i: 'Inter-Italic.otf', x: 'DejaVuSans.ttf' };
 let faces = null; const load = () => faces || (faces = Object.fromEntries(Object.entries(FILES).map(([k, f]) => { const data = fs.readFileSync(path.join(__dirname, 'fonts', f)); return [k, { data, font: fontkit.create(data) }]; })));
 const mix = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
@@ -118,13 +118,30 @@ function plans(P, j, kind, d) {
 }
 
 // What each section's JSON must hold: 'text' (max words), [min, max items, shape], or an object
-const w = (n) => ({ words: n }), ref = { ref: w(8), text: w(70) };
+const w = (n, hint) => ({ words: n, ...(hint ? { hint } : {}) }), exact = (n) => ({ ...w(n, 'ONLY the words of the Bible verse itself, nothing of your own'), verse: true }), ref = { ref: w(8), text: exact(70) };
 const SHAPES = {
-  overview: { who: w(110), when: w(110), why: [5, 5, w(26)], why_close: w(75), history: w(90), outline: [1, 12, { label: w(6), text: w(26) }], world: w(135), intent: [5, 5, w(24)], intent_close: w(75), verses: [10, 10, ref] },
-  study: { misread: [5, 5, { ref: w(8), title: w(12), text: w(45), clarify: w(100) }], notes: w(235), reflection: [3, 4, w(85)], ask: w(60), closing: { ref: w(8), text: w(45), question: w(25) } },
-  chapter: { subtitle: w(9), context: { author: w(16), written: w(16), location: w(16), audience: w(18), purpose: w(28) }, opening: [1, 2, w(38)], parts: [2, 4, { title: w(11), verses: w(4), paragraphs: [1, 2, w(80)], quote: { ref: w(8), text: w(45), optional: true } }], table: { left: w(7), right: w(8), rows: [4, 6, { pair: w(22) }] }, anchor: { ref: w(8), text: w(50), christ_ref: w(10), christ: w(65), term_title: w(14), term: w(45) }, architecture: { intro: w(20), pillars: [4, 4, { name: w(5), text: w(24) }], close: w(35) }, leadership: [2, 2, w(90)], questions: [4, 4, w(26)], synthesis: { bold: w(30), close: w(45) } },
+  overview: { who: w(110), when: w(110), why: [5, 5, w(24, 'starts with "To ", finishing the sentence "The book was written:"')], why_close: w(75), history: w(90), outline: [1, 12, { label: w(6, 'like Chapter 1 or Chapters 1–2'), text: w(24) }], world: w(135), intent: [5, 5, w(22, 'starts with "To ", finishing "The author wrote it to:"')], intent_close: w(75), verses: [10, 10, ref] },
+  study: { misread: [5, 5, { ref: w(8), title: w(12), text: exact(45), clarify: w(100) }], notes: w(235), reflection: [3, 4, w(85)], ask: w(60), closing: { ref: w(8), text: exact(45), question: w(25) } },
+  chapter: { subtitle: w(9), context: { author: w(16), written: w(16), location: w(16), audience: w(18), purpose: w(28) }, opening: [1, 2, w(38)], parts: [2, 4, { title: w(11), verses: w(4), paragraphs: [1, 2, w(72)], quote: { ref: w(8), text: exact(45), optional: true } }], table: { left: w(7), right: w(8), rows: [4, 6, { pair: w(22) }] }, anchor: { ref: w(8), text: exact(50), christ_ref: w(10), christ: w(65), term_title: w(14), term: w(45) }, architecture: { intro: w(20), pillars: [4, 4, { name: w(5), text: w(24) }], close: w(35) }, leadership: [2, 2, w(90)], questions: [4, 4, w(26)], synthesis: { bold: w(30), close: w(45) } },
 };
-const example = (s) => s.words ? `up to ${s.words} words` : s.pair ? ['left cell', 'right cell'] : Array.isArray(s) ? [example(s[2]), `(${s[0] === s[1] ? `exactly ${s[0]}` : `${s[0]} to ${s[1]}`} of these)`] : Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'optional').map(([k, v]) => [k, example(v)]));
+const example = (s) => s.words ? `up to ${s.words} words${s.hint ? `: ${s.hint}` : ''}` : s.pair ? ['left cell', 'right cell'] : Array.isArray(s) ? [example(s[2]), `(${s[0] === s[1] ? `exactly ${s[0]}` : `${s[0]} to ${s[1]}`} of these)`] : Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'optional').map(([k, v]) => [k, example(v)]));
+// Every quoted verse is compared with a public-domain Bible (Berean Standard Bible) kept with the code. For a BSB
+// binder it must match word for word; for another translation it must be recognizably that verse, which catches a
+// wrong reference or the writer's own comments inside the quotation marks.
+let bible = null; const loadBible = () => bible || (bible = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'bsb.json.gz')))));
+function verseText(r) {
+  const m = /^((?:[1-3] )?[A-Za-z ]+?) (\d+):(\d+)(?:\s*[–-]\s*(\d+)(?::(\d+))?)?[a-c]?(?:, ?(\d+))?$/.exec(String(r || '').trim().replace(/^(from|see|cf\.?) /i, '')), B = m && findBook(m[1]); if (!B) return null; const ch = loadBible()[B.name.toLowerCase()], c = +m[2], from = +m[3];
+  if (!ch[c - 1] || from < 1 || from > ch[c - 1].length) return null; if (m[5]) return [...ch[c - 1].slice(from - 1), ...ch.slice(c, +m[4] - 1).flat(), ...(ch[+m[4] - 1] || []).slice(0, +m[5])].join(' ');
+  const to = +(m[4] || m[6] || from); return to < from || to > ch[c - 1].length ? null : ch[c - 1].slice(from - 1, to).join(' ');
+}
+const wordsOf = (t) => String(t).toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z' ]+/g, ' ').replace(/'s\b/g, '').replace(/'/g, '').split(/\s+/).filter(Boolean), WEAK = new Set('the and that this with from have will shall your you they them their his him her she for not but are was were who whom what when then there which all has had into upon unto our out its does did been'.split(' '));
+function quoteProblem(r, text, translation) {
+  const real = verseText(r); if (!real) return `"${clean(r, 40)}" is not a verse I can find; write the reference like "James 1:5" or "James 1:2–4"`;
+  const q = wordsOf(text), v = wordsOf(real), strong = (l) => l.filter((x) => x.length > 2 && !WEAK.has(x)).map((x) => x.slice(0, 4)); if (translation === 'BSB') { const flat = ` ${v.join(' ')} `; return String(text).split(/…|\.\.\./).map(wordsOf).filter((p) => p.length).every((p) => flat.includes(` ${p.join(' ')} `)) ? '' : `the quote from ${r} is not word for word. The verse reads: ${clean(real, 700)}`; }
+  const have = new Set(strong(v)), mine = strong(q), hit = mine.filter((x) => have.has(x)).length / Math.max(1, mine.length); return q.length > v.length * 1.6 + 6 || mine.length > 3 && hit < MATCH ? `the text given for ${r} does not look like that verse. Put only the verse's own words there, and check the reference. For comparison, another translation reads: ${clean(real, 700)}` : '';
+}
+const MATCH = 0.22;
+function quotes(v, s, out = []) { if (Array.isArray(s)) { if (Array.isArray(v)) v.forEach((x) => quotes(x, s[2], out)); } else if (s && !s.words && !s.pair && v && typeof v === 'object') { if (s.text && s.text.verse && v.text) out.push([v.ref, v.text]); for (const k of Object.keys(s)) if (k !== 'optional') quotes(v[k], s[k], out); } return out; }
 function problem(v, s, at) {
   if (s.words) { if (typeof v !== 'string' || !v.trim()) return `${at} is missing`; const n = v.trim().split(/\s+/).length; return n > s.words * 1.35 ? `${at} has ${n} words; the limit is ${s.words}` : ''; }
   if (s.pair) return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && x.trim()) ? '' : `${at} must be two short pieces of text`;
@@ -138,7 +155,8 @@ function read(st, n, text) {
   const kind = kindOf(n), p = problem(d, SHAPES[kind], ''); if (p) return { problem: p }; if (kind === 'chapter') d.n = st.from + n - 2;
   const K = kit({}), j = { ...st, K, c: colors(st.genre) }, P = binderParts(K, j.c); K.page();
   for (const [build, max] of plans(P, j, kind, d)) if (!fit(K, build, max)) return { problem: 'It is too long for its pages. Shorten every paragraph by about a fifth.' };
-  return { data: d };
+  const wrong = quotes(d, SHAPES[kind]).map(([a, b]) => [a, quoteProblem(a, b, st.translation)]).filter((x) => x[1]);
+  return wrong.length ? { data: d, problem: `Scripture check: ${wrong.map((x) => x[1]).join('; ')}.`, doubt: [...new Set(wrong.map((x) => clean(x[0], 40)))] } : { data: d };
 }
 function ask(st, n) {
   const kind = kindOf(n), what = kind === 'overview' ? `the full book breakdown of ${st.book}: who wrote it, when, why, its history and outline, the world it was written into, the author's intent, and its ten most important verses` : kind === 'study' ? `the second half of the ${st.book} breakdown: the five most misunderstood verses with a clarification of each, pastoral study notes for preaching and teaching the book, a personal reflection in the first person ("As a pastor, ..."), a question to ask before turning the page, and a closing verse` : `chapter ${st.from + n - 2} of ${st.book}, covering every verse of the chapter in order`;
@@ -155,7 +173,7 @@ async function makeBinder(st, parts) {
     K.page(); top(); const mid = K.L + W / 2, y = d ? 233 : 220; doc.rect(mid - 12, y, 24, 308.5).fill(mix(c.gold, '#ffffff', 0.84)); doc.rect(mid - 71.4, y + 73, 142.8, 24).fill(mix(c.gold, '#ffffff', 0.84));
     K.one(st.book.toUpperCase(), 'head', d ? 48 : 62, K.L + 24, d ? 367 : 396, c.main, { align: 'center', width: W - 48, sp: d ? 3 : 4.5 });
     if (d) { K.one(`CHAPTER ${d.n}`, 'semi', 15.5, K.L, 400, c.main, { align: 'center', width: W, sp: 2.4 }); K.lay(d.subtitle, 'quote', 20, W - 90).forEach((l, k) => K.line(l, K.L + 45, 434 + k * 25, 20, c.gold, { align: 'center', width: W - 90 })); }
-    const r = d ? 647 : 622; K.bar(K.L + 54.6, r, W - 109.2, 0.9, c.gold); K.lay(st.series, 'ital', 12.4, 152).forEach((l, k) => K.line(l, K.L, r + 26 + k * 18, 12.4, c.main, { align: 'center', width: W }));
+    const r = d ? 647 : 622; K.bar(K.L + 54.6, r, W - 109.2, 0.9, c.gold); K.lay(st.series, 'ital', 12.4, 142).forEach((l, k) => K.line(l, K.L, r + 26 + k * 18, 12.4, c.main, { align: 'center', width: W }));
     if (!d) { K.one(`${G[0]} • ${G[3]} Study Edition`.toUpperCase() + range, 'semi', 8.7, K.L, r + 73, c.gold, { align: 'center', width: W, sp: 1 }); if (NOTICE[st.translation]) K.lay(NOTICE[st.translation], 'body', 7.4, W - 60).forEach((l, k) => K.line(l, K.L + 30, 738 + k * 9.4, 7.4, '#7b8794', { align: 'center', width: W - 60 })); }
   };
   cover();
@@ -209,7 +227,7 @@ async function makePacket(plan, o = {}) {
   c = { main: navy, gold: gold0 }; K.page(); K.bar(K.L, 28.8, W, 7.2, navy); K.one(`${o.ministry ? `${o.ministry} · ` : ''}3-Method Bible Study`.toUpperCase(), 'uib', 7.2, K.L, 72, gold0, { sp: 1.2, width: 370 }); K.one(`${plan.name} ${plan.year} Master Plan`, 'serif', 22, K.L, 95, navy, { width: 370 });
   K.one(`${plan.books.map((b) => `${b.name} (${b.n})`).join(' → ')} = ${plan.days.length} chapters · ${M} ${plan.wrap} ${plan.wrapRow ? 'Wrap-Up' : 'Reflection'}`, 'hand', 11.8, K.L, 114, lab, { width: 385 });
   ['Book & Chapter Guide', 'The James Method', 'The Business Bible'].forEach((t, k) => { const y = 58 + k * 22; doc.circle(K.L + 400, y, 6.2).fill(navy); K.one(String(k + 1), 'uib', 6.6, K.L + 394, y + 2.4, '#ffffff', { align: 'center', width: 12 }); K.one(t, 'ui', 7.6, K.L + 411, y + 2.6, '#334155', { width: 86 }); });
-  K.bar(K.L, 123.5, W, 1.4, navy); let x = 0; const keys = [...plan.books.map((b) => [colors(b.genre), `${b.name} · ${short[b.genre]} · ${M} ${b.from}${b.to > b.from ? `–${b.to}` : ''}`]), [{ main: navy, gold: gold0 }, `Wrap-Up · ${M} ${plan.wrap}`]], ks = Math.min(6.9, 6.9 * W / keys.reduce((n, [, t]) => n + K.lay(t, 'ui', 6.9, 999)[0].w + 28, 0));
+  K.bar(K.L, 123.5, W, 1.4, navy); let x = 0; const keys = [...plan.books.map((b) => [colors(b.genre), `${b.name} · ${short[b.genre]} · ${M} ${b.from}${b.to > b.from ? `–${b.to}` : ''}`]), [{ main: navy, gold: gold0 }, `Wrap-Up · ${M} ${plan.wrap}`]], ks = Math.min(6.9, 6.9 * (W - keys.length * 28 + 12) / keys.reduce((n, [, t]) => n + K.lay(t, 'ui', 6.9, 999)[0].w, 0));
   for (const [q, t] of keys) { K.bar(K.L + x, 131.5, 5, 7, q.main); K.bar(K.L + x + 6.5, 131.5, 5, 7, q.gold); x += 15 + K.one(t, 'ui', ks, K.L + x + 15, 137.6, '#334155') + 13; }
   const col = [21, 63, 172, 266, 396], rh = Math.min(15.7, 486 / (plan.days.length + (plan.wrapRow ? 1 : 0))); K.bar(K.L, 145, W, 15.6, navy); ['Date', 'Passage', 'Binder guide', 'James Method sheet(s)', 'Business Bible focus'].forEach((t, k) => K.one(t.toUpperCase(), 'uib', 6.4, K.L + col[k], 155.2, '#ffffff', { sp: 0.8, width: 104 }));
   let y = 160.6; const row = (d, cells, q, line) => { K.box(K.L + 4.5, y + rh / 2 - 3.6, 7.2, 7.2, null, '#64748b', 0.7); const by = y + rh / 2 + 2.4, n = K.one(`${M} ${d.day}`, 'uib', 6.8, K.L + col[0], by, '#1f2933'); K.one(d.dow, 'ui', 6.5, K.L + col[0] + n + 2.5, by, '#64748b'); K.bar(K.L + col[1], y + rh / 2 - 3.6, 7.2, 7.2, q.main); K.one(cells[0], 'uib', 6.7, K.L + col[1] + 11, by, '#1f2933', { width: 95 }); K.one(cells[1], 'ui', 6.7, K.L + col[2], by, '#1f2933', { width: 90 }); K.one(cells[2], 'ui', 6.7, K.L + col[3], by, '#1f2933', { width: 127 }); K.one(cells[3], 'ui', 6.7, K.L + col[4], by, '#3f3a33', { width: 99 }); y += rh; K.bar(K.L, y - 0.6, W, line ? 1 : 0.6, line ? gold0 : '#cfd6de'); };
@@ -265,6 +283,6 @@ function planBinder(input) {
   if (to - from + 1 > 50) return { problem: `${B.name} is too long for one binder (50 chapters at most). Offer to make it in volumes and ask before starting more than one.` };
   const translation = clean(input.translation, 12).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'NIV', st = { book: B.name, genre: B.genre, from, to, translation, ministry: clean(input.ministry, 60), series: clean(input.series, 70) || SERIES };
   const sections = [{ title: 'Book breakdown', instructions: 'The book overview and top 10 verses.' }, { title: 'Misunderstood verses and pastoral notes', instructions: 'The second half of the breakdown.' }]; for (let k = from; k <= to; k++) sections.push({ title: `Chapter ${k}`, instructions: `Every verse of ${B.name} ${k}.` });
-  return { study: st, sections, title: `${B.name} Study Binder${from > 1 || to < B.chapters ? ` ${from}-${to}` : ''}`, brief: `${PRE}\nBook: ${B.name}${from > 1 || to < B.chapters ? `, chapters ${from} to ${to}` : ''}. Translation: ${translation}.\nReader and voice: ${clean(input.voice, 3000)}\nWarm, direct pastoral teaching with real theological depth. Plain words, vivid pictures, no filler. Pages 2-3 of a chapter teach the text; page 4 applies it to leadership, work and ministry. Keep authorship, dates and audience the same in every section.`, pages: 6 + (to - from + 1) * 4 };
+  return { study: st, sections, title: `${B.name} Study Binder${from > 1 || to < B.chapters ? ` ${from === to ? from : `${from}-${to}`}` : ''}`, brief: `${PRE}\nBook: ${B.name}${from > 1 || to < B.chapters ? `, chapters ${from} to ${to}` : ''}. Translation: ${translation}.\nReader and voice: ${clean(input.voice, 3000)}\nWarm, direct pastoral teaching with real theological depth. Plain words, vivid pictures, no filler. Pages 2-3 of a chapter teach the text; page 4 applies it to leadership, work and ministry. Keep authorship, dates and audience the same in every section.`, pages: 6 + (to - from + 1) * 4 };
 }
-module.exports = { STUDY_TOOLS, planBinder, planMonth, makePacket, makeBinder, read, ask, findBook, GENRES };
+module.exports = { STUDY_TOOLS, planBinder, planMonth, quoteProblem, verseText, makePacket, makeBinder, read, ask, findBook, GENRES };

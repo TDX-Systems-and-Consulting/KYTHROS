@@ -60,7 +60,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     for (let k = 0; k < 3; k++) {
       const r = await ask({ ctx, system: `${ctx.system}\n\n## The document you are writing\n${j.brief}\n\nAll sections:\n${outline(j)}`, prompt: study.ask(j.study, n) + (wrong ? `\n\nHere is the version you wrote before:\n${was}\n\nIt needs this correction: ${wrong}\nSend the whole corrected JSON.` : '') });
       cost += r.cost; const got = study.read(j.study, n, r.text);
-      if (!got.problem) { await jobRef(uid, j.id).collection('sections').doc(String(n)).set({ body: JSON.stringify(got.data) }); return cost; }
+      if (!got.problem || (k === 2 && got.data)) { await jobRef(uid, j.id).collection('sections').doc(String(n)).set({ body: JSON.stringify(got.data), doubt: got.doubt || [] }); return cost; }
       wrong = `${fix ? `${fix} Also: ` : ''}${got.problem}`; was = clip(r.text, 40000); logger.error('study section retry', j.sections[n].title, got.problem);
     }
     await bill(uid, j.agentId, cost); throw new Error(`"${j.sections[n].title}" would not fit the page design`);
@@ -117,12 +117,13 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
       }
       // finish: build the PDF, then hand it over exactly once
       const pdf = j.study ? await study.makeBinder(j.study, all.map((b) => JSON.parse(b))) : await makePdf({ title: j.title, subtitle: j.subtitle, author: `Prepared by ${j.agentName}`, color: j.color, binder: j.binder, sections: j.sections.map((s, n) => ({ title: s.title, body: all[n] })) });
+      const doubt = j.study ? [...new Set((await jobRef(uid, id).collection('sections').get()).docs.flatMap((d) => d.data().doubt || []))] : [];
       if (await stopped()) return;
       const file = await saveFile(db, FieldValue, uid, { name: `${j.title}.pdf`, kind: 'pdf', type: 'application/pdf', buffer: pdf.buffer, aid: j.agentId, pages: pdf.pages });
       const mine = await db.runTransaction(async (tx) => { const s = await tx.get(ref); if (s.data().status !== 'running') return false; tx.update(ref, { status: 'done', file, leaseUntil: 0, finishedAt: Date.now() }); return true; });
       if (!mine) return;
       await audit(uid, { agent: j.agentId, type: 'job_done', job: id, title: j.title, pages: pdf.pages, cost: j.cost });
-      await say(uid, j.agentId, `✓ **${j.title}** is ready: ${pdf.pages} pages.${j.fixed ? ` I read it back before sending it and corrected ${j.fixed} section${j.fixed === 1 ? '' : 's'}.` : ''} Tell me what to change and I'll redo it.`, { files: [file] });
+      await say(uid, j.agentId, `✓ **${j.title}** is ready: ${pdf.pages} pages.${j.fixed ? ` I read it back before sending it and corrected ${j.fixed} section${j.fixed === 1 ? '' : 's'}.` : ''} ${doubt.length ? `Check these quotes against your own Bible, because I couldn't confirm the wording: ${doubt.join(', ')}. ` : ''}Tell me what to change and I'll redo it.`, { files: [file] });
     } catch (e) {
       logger.error('job step', id, e.message);
       if (isOut(e)) await onOut();
