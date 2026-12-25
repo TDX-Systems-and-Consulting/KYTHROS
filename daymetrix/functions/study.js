@@ -130,7 +130,7 @@ const example = (s) => s.words ? `up to ${s.words} words${s.hint ? `: ${s.hint}`
 // wrong reference or the writer's own comments inside the quotation marks.
 let bible = null; const loadBible = () => bible || (bible = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'bsb.json.gz')))));
 function verseText(r) {
-  const m = /^((?:[1-3] )?[A-Za-z ]+?) (\d+):(\d+)(?:\s*[–-]\s*(\d+)(?::(\d+))?)?[a-c]?(?:, ?(\d+))?$/.exec(String(r || '').trim().replace(/^(from|see|cf\.?) /i, '')), B = m && findBook(m[1]); if (!B) return null; const ch = loadBible()[B.name.toLowerCase()], c = +m[2], from = +m[3];
+  const m = /^((?:[1-3] )?[A-Za-z ]+?) (\d+):(\d+)(?:\s*[–-]\s*(\d+)(?::(\d+))?)?[a-c]?(?:, ?(\d+))?$/.exec(String(r || '').trim().replace(/^(from|see|cf\.?) /i, '').replace(/\s*\([^)]*\)$/, '')), B = m && findBook(m[1]); if (!B) return null; const ch = loadBible()[B.name.toLowerCase()], c = +m[2], from = +m[3];
   if (!ch[c - 1] || from < 1 || from > ch[c - 1].length) return null; if (m[5]) return [...ch[c - 1].slice(from - 1), ...ch.slice(c, +m[4] - 1).flat(), ...(ch[+m[4] - 1] || []).slice(0, +m[5])].join(' ');
   const to = +(m[4] || m[6] || from); return to < from || to > ch[c - 1].length ? null : ch[c - 1].slice(from - 1, to).join(' ');
 }
