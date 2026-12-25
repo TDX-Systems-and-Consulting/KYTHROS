@@ -1,12 +1,15 @@
 name: Jaxed head-to-head test
 # Runs the bots' real answers for a made-up contractor. Never deploys. Only runs on the jaxed-test branch.
+# A commit message with [show <run id>] prints that run's saved answers instead of paying to run them again.
 on:
   push:
     branches: [jaxed-test]
 permissions:
   contents: read
+  actions: read
 jobs:
   run:
+    if: "!contains(github.event.head_commit.message, '[show ')"
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -17,5 +20,18 @@ jobs:
         working-directory: daymetrix/tests
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
+        working-directory: daymetrix/tests
       - uses: actions/upload-artifact@v4
         with: { name: headtohead, path: daymetrix/tests/headtohead.json, retention-days: 7 }
+  show:
+    if: "contains(github.event.head_commit.message, '[show ')"
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          id=$(printf '%s' "$MSG" | grep -oE '\[show [0-9]+\]' | grep -oE '[0-9]+' | head -1)
+          gh run download "$id" -R "$GITHUB_REPOSITORY" -n headtohead
+          echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
