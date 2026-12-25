@@ -20,6 +20,7 @@ jobs:
         working-directory: daymetrix/tests
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ contains(github.event.head_commit.message, '[only marketing]') && 'jtxd-marketing' || '' }}
       - run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
         working-directory: daymetrix/tests
       - uses: actions/upload-artifact@v4
