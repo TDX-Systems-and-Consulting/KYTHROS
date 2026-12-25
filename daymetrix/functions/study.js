@@ -104,7 +104,7 @@ function flow(K, blocks, frame, cont) {
   });
   return { pages, y };
 }
-const SCALES = [1.05, 1.02, 1, 0.97, 0.94, 0.91, 0.88];
+const SCALES = [1, 0.97, 0.94, 0.91, 0.88];
 const fit = (K, build, max) => { const was = K.dry; K.dry = true; let got = null; for (const s of SCALES) { for (const v of [1, 0, 2]) { const r = flow(K, build(s, v), () => {}); if (r.pages <= max) { got = [s, v]; break; } } if (got) break; } K.dry = was; return got; };
 const colors = (genre) => ({ main: GENRES[genre][1], gold: GENRES[genre][2] });
 
@@ -120,9 +120,10 @@ function plans(P, j, kind, d) {
 // What each section's JSON must hold: 'text' (max words), [min, max items, shape], or an object
 const w = (n, hint) => ({ words: n, ...(hint ? { hint } : {}) }), exact = (n) => ({ ...w(n, 'ONLY the words of the Bible verse itself, nothing of your own'), verse: true }), ref = { ref: w(8), text: exact(70) };
 const SHAPES = {
-  overview: { who: w(110), when: w(110), why: [5, 5, w(24, 'starts with "To ", finishing the sentence "The book was written:"')], why_close: w(75), history: w(90), outline: [1, 12, { label: w(6, 'like Chapter 1 or Chapters 1–2'), text: w(24) }], world: w(135), intent: [5, 5, w(22, 'starts with "To ", finishing "The author wrote it to:"')], intent_close: w(75), verses: [10, 10, ref] },
-  study: { misread: [5, 5, { ref: w(8), title: w(12), text: exact(45), clarify: w(100) }], notes: w(235), reflection: [3, 4, w(85)], ask: w(60), closing: { ref: w(8), text: exact(45), question: w(25) } },
-  chapter: { subtitle: w(9), context: { author: w(16), written: w(16), location: w(16), audience: w(18), purpose: w(28) }, opening: [1, 2, w(38)], parts: [2, 4, { title: w(11), verses: w(4), paragraphs: [1, 2, w(72)], quote: { ref: w(8), text: exact(45), optional: true } }], table: { left: w(7), right: w(8), rows: [4, 6, { pair: w(22) }] }, anchor: { ref: w(8), text: exact(50), christ_ref: w(10), christ: w(65), term_title: w(14), term: w(45) }, architecture: { intro: w(20), pillars: [4, 4, { name: w(5), text: w(24) }], close: w(35) }, leadership: [2, 2, w(90)], questions: [4, 4, w(26)], synthesis: { bold: w(30), close: w(45) } },
+  overview: { who: w(80), when: w(80), why: [5, 5, w(24, 'starts with "To ", finishing the sentence "The book was written:"')], why_close: w(60), history: w(60), outline: [1, 12, { label: w(6, 'like Chapter 1 or Chapters 1–2'), text: w(24) }], world: w(110), intent: [5, 5, w(22, 'starts with "To ", finishing "The author wrote it to:"')], intent_close: w(60), verses: [10, 10, ref] },
+  study: { misread: [5, 5, { ref: w(8), title: w(12), text: exact(45), clarify: w(70) }], notes: w(150), reflection: [3, 4, w(55)], ask: w(40), closing: { ref: w(8), text: exact(45), question: w(25) } },
+  // Sized to the owner's own binders: about 900 words a chapter, so a morning's reading stays short and prints at full size
+  chapter: { subtitle: w(9), context: { author: w(13), written: w(13), location: w(12), audience: w(14), purpose: w(20) }, opening: [2, 2, w(24)], parts: [2, 3, { title: w(9), verses: w(4), paragraphs: [2, 2, w(46)], quote: { ref: w(8), text: exact(32), optional: true } }], table: { left: w(5), right: w(6), rows: [4, 5, { pair: w(13) }] }, anchor: { ref: w(8), text: exact(45), christ_ref: w(6), christ: w(40), term_title: w(12), term: w(28) }, architecture: { intro: w(14), pillars: [4, 4, { name: w(4), text: w(14) }], close: w(22) }, leadership: [2, 2, w(52, 'one concrete situation and what to do in it, never general advice')], questions: [4, 4, w(18)], synthesis: { bold: w(22), close: w(28) } },
 };
 const example = (s) => s.words ? `up to ${s.words} words${s.hint ? `: ${s.hint}` : ''}` : s.pair ? ['left cell', 'right cell'] : Array.isArray(s) ? [example(s[2]), `(${s[0] === s[1] ? `exactly ${s[0]}` : `${s[0]} to ${s[1]}`} of these)`] : Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'optional').map(([k, v]) => [k, example(v)]));
 // Every quoted verse is compared with a public-domain Bible (Berean Standard Bible) kept with the code. For a BSB

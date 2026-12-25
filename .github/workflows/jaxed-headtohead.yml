@@ -23,7 +23,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ONLY: ${{ contains(github.event.head_commit.message, '[only marketing]') && 'jtxd-marketing' || '' }}
-          BOOK: ${{ contains(github.event.head_commit.message, 'book:Jeremiah') && 'Jeremiah' || '' }}
+          BOOK: ${{ contains(github.event.head_commit.message, 'book:Jeremiah') && 'Jeremiah' || contains(github.event.head_commit.message, 'book:James') && 'James' || '' }}
           SUITE: ${{ contains(github.event.head_commit.message, '[study]') && 'study' || contains(github.event.head_commit.message, '[big]') && 'big' || '' }}
       - if: always()
         run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
