@@ -43,16 +43,37 @@ function makePdf(d) {
   const page = () => { if (++pages > PAGE_LIMIT) throw new Error(`That came out longer than ${PAGE_LIMIT} pages. Split it into two documents.`); doc.addPage(); };
   doc.on('pageAdded', () => { doc.x = side; });
   const room = (h) => { if (doc.y + h > floor) page(); };
+  // Own line breaking, so words never split from their punctuation where the style changes, and no single line is
+  // left alone at the top or bottom of a page.
+  function lay(text, size, width, base) {
+    const words = [[]]; // a word is a list of styled pieces with no space inside
+    for (const r of runs(text, base)) r.t.split(/( +|\n|\t)/).forEach((t) => { if (!t) return; if (/^\s/.test(t)) { if (words[words.length - 1].length) words.push([]); if (t === '\n') { words[words.length - 1].nl = true; } } else words[words.length - 1].push({ ...r, t }); });
+    const lines = [[]]; let at = 0; doc.fontSize(size); const space = doc.font('r').fontSize(size).widthOfString(' ');
+    for (const w of words) {
+      if (w.nl && lines[lines.length - 1].length) { lines.push([]); at = 0; } if (!w.length) continue;
+      let ww = 0; for (const p of w) { p.w = doc.font(p.f).fontSize(size).widthOfString(p.t); ww += p.w; }
+      if (ww > width) { // a very long web address: break it by letters
+        for (const p of w) for (const ch of p.t) { const cw = doc.font(p.f).fontSize(size).widthOfString(ch); if (at + cw > width) { lines.push([]); at = 0; } const L = lines[lines.length - 1], e = L[L.length - 1]; if (e && e.src === p) { e.t += ch; e.w += cw; } else L.push({ ...p, src: p, t: ch, w: cw, x: at }); at += cw; } at += space; continue;
+      }
+      if (at + ww > width && lines[lines.length - 1].length) { lines.push([]); at = 0; }
+      for (const p of w) { lines[lines.length - 1].push({ ...p, x: at }); at += p.w; } at += space;
+    }
+    return lines.filter((l) => l.length);
+  }
+  const lineH = (size, gap) => size * 1.21 + gap;
   const write = (text, { size = 11, x = side, width = W, gap = 3.2, base = '', ink = '#1a1a1a', align = 'left' } = {}) => {
-    const rs = runs(text, base); if (!rs.length) return;
-    if (align !== 'left') { doc.font(base.includes('b') ? 'b' : 'r').fontSize(size).fillColor(ink).text(rs.map((r) => r.t).join(''), x, doc.y, { width, lineGap: gap, align }); return; }
-    rs.forEach((r, i) => {
-      const o = { width, lineGap: gap, continued: i < rs.length - 1, link: r.link || null, underline: !!r.link };
-      doc.font(r.f).fontSize(size).fillColor(r.link ? '#1f4fb4' : ink);
-      if (i === 0) doc.text(r.t, x, doc.y, o); else doc.text(r.t, o);
+    const lines = lay(text, size, width, base), h = lineH(size, gap);
+    lines.forEach((l, n) => {
+      const left = lines.length - n, fits = Math.floor((floor - doc.y + 0.5) / h);
+      if (fits < 1 || (n > 0 && left === 2 && fits === 1) || (n === 0 && left > 2 && fits === 1)) page();
+      const wide = l[l.length - 1].x + l[l.length - 1].w, off = align === 'center' ? (width - wide) / 2 : 0, y = doc.y;
+      // Neighbouring pieces in the same style are drawn together so copied text keeps its spaces.
+      const segs = []; for (const p of l) { const e = segs[segs.length - 1]; if (e && e.f === p.f && e.link === p.link) { e.t += (p.x - (e.x + e.w) > 0.01 ? ' ' : '') + p.t; e.w = p.x + p.w - e.x; } else segs.push({ ...p }); }
+      segs.forEach((p, k) => { doc.font(p.f).fontSize(size).fillColor(p.link ? '#1f4fb4' : ink).text(p.t + (segs[k + 1] && segs[k + 1].x - (p.x + p.w) > 0.01 ? ' ' : ''), x + off + p.x, y, { lineBreak: false }); if (p.link) { doc.link(x + off + p.x, y, p.w, h, p.link); doc.moveTo(x + off + p.x, y + size * 1.12).lineTo(x + off + p.x + p.w, y + size * 1.12).lineWidth(0.5).strokeColor('#1f4fb4').stroke(); } });
+      doc.x = side; doc.y = y + h;
     });
   };
-  const heightOf = (text, size, width, bold) => { doc.font(bold ? 'b' : 'r').fontSize(size); return doc.heightOfString(plain(text) || ' ', { width, lineGap: 2 }); };
+  const heightOf = (text, size, width, bold, gap = 2) => Math.max(1, lay(text, size, width, bold ? 'b' : '').length) * lineH(size, gap);
 
   function table(head, rows) {
     const n = head.length, len = head.map((h, i) => Math.min(46, Math.max(plain(h).length, ...rows.map((r) => Math.min(60, plain(r[i] || '').length)), 5))), sum = len.reduce((a, b) => a + b, 0);
@@ -68,14 +89,28 @@ function makePdf(d) {
   }
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
+  const LINE = /^\s*_{3,}\s*$/, HEAD = /^\s*#{1,6}\s/, LABEL = /^\s*\*\*[^*]{1,70}\*\*:?\s*$/;
+  // How much must stay together starting at line i: headings and labels with the start of what they introduce,
+  // and a question with the lines to answer it on.
+  function together(L, i, depth = 0) {
+    while (i < L.length && !L[i].trim()) i++; if (i >= L.length || depth > 4) return 0; const l = L[i];
+    if (HEAD.test(l)) return (/^\s*#{1,2}\s/.test(l) ? 36 : 26) + together(L, i + 1, depth + 1);
+    if (LABEL.test(l)) return 24 + together(L, i + 1, depth + 1);
+    if (LINE.test(l)) { let n = 0; while (i < L.length && (LINE.test(L[i]) || !L[i].trim())) if (LINE.test(L[i++])) n++; return Math.min(n, 4) * 26; }
+    if (/^\s*\|/.test(l)) return 70;
+    let k = i + 1; while (k < L.length && !L[k].trim()) k++;
+    const h = heightOf(l.replace(/^\s*(>|[-*•]|\d+[.)])\s*(\[[ xX]\]\s*)?/, ''), 11, W - 30, false, 3.2) + 8;
+    return k < L.length && LINE.test(L[k]) && h < 120 ? h + together(L, k, 5 > depth ? depth + 1 : depth) : Math.min(h, 58);
+  }
   function body(text) {
     const L = String(text || '').replace(/\r/g, '').split('\n'); let i = 0, m;
     while (i < L.length) {
       const l = L[i];
       if (!l.trim()) { i++; continue; }
-      if (/^\s*_{3,}\s*$/.test(l)) { room(26); doc.y += 22; doc.moveTo(side, doc.y).lineTo(side + W, doc.y).lineWidth(0.6).strokeColor('#9aa1b0').stroke(); doc.y += 4; i++; continue; }
+      if (HEAD.test(l) || LABEL.test(l) || /^\s*([-*•]|\d+[.)])\s/.test(l) || !/^\s*(_{3,}|\||>|-{3,}|\*{3,})/.test(l)) room(Math.min(together(L, i), 300));
+      if (/^\s*_{3,}\s*$/.test(l)) { room(26); doc.y += 22; doc.moveTo(side, doc.y).lineTo(side + W, doc.y).lineWidth(0.6).strokeColor('#9aa1b0').stroke(); doc.y += LINE.test(L[i + 1] || '') || !(L[i + 1] || '').trim() && LINE.test(L[i + 2] || '') ? 4 : 12; i++; continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { room(20); doc.y += 6; doc.moveTo(side, doc.y).lineTo(side + W, doc.y).lineWidth(0.5).strokeColor('#d3d7e0').stroke(); doc.y += 12; i++; continue; }
-      if ((m = /^\s*(#{1,6})\s+(.*)/.exec(l))) { const big = m[1].length <= 2; room(big ? 64 : 48); doc.y += big ? 10 : 6; write(m[2], { size: big ? 14.5 : 12, base: 'b', ink: color, gap: 2 }); doc.y += 4; i++; continue; }
+      if ((m = /^\s*(#{1,6})\s+(.*)/.exec(l))) { const big = m[1].length <= 2; if (doc.y > top + 4) doc.y += big ? 10 : 6; write(m[2], { size: big ? 14.5 : 12, base: 'b', ink: color, gap: 2 }); doc.y += 4; i++; continue; }
       if (/^\s*\|.*\|/.test(l) && /^[\s|:-]+$/.test(L[i + 1] || 'x') && /-/.test(L[i + 1])) { const head = cells(l), rows = []; i += 2; while (i < L.length && /^\s*\|/.test(L[i])) rows.push(cells(L[i++])); table(head, rows); continue; }
       if (/^\s*>\s?/.test(l)) {
         const q = []; while (i < L.length && /^\s*>\s?/.test(L[i])) q.push(L[i++].replace(/^\s*>\s?/, ''));
@@ -84,13 +119,13 @@ function makePdf(d) {
       }
       if ((m = /^(\s*)(?:([-*•])|(\d+)[.)])\s+(.*)/.exec(l))) {
         const deep = Math.min(2, Math.floor(m[1].length / 2)), x = side + 4 + deep * 16; let t = m[4]; const box = /^\[( |x|X)\]\s+/.exec(t); if (box) t = t.slice(box[0].length);
-        room(18); const y = doc.y;
+        const y = doc.y;
         if (box) { doc.rect(x, y + 1.5, 9.5, 9.5).lineWidth(0.9).strokeColor('#5a6376').stroke(); if (box[1] !== ' ') doc.moveTo(x + 2, y + 6).lineTo(x + 4.2, y + 8.6).lineTo(x + 8, y + 3.4).lineWidth(1.3).stroke(); }
         else if (m[3]) doc.font('b').fontSize(10.5).fillColor(color).text(`${m[3]}.`, x - 2, y, { width: 22, lineBreak: false }); else doc.circle(x + 4, y + 6.4, 1.9).fill(color);
         doc.y = y; write(t, { x: x + (m[3] ? 20 : 16), width: W - (x - side) - 20 }); doc.y += 3; doc.x = side; i++; continue;
       }
       const p = []; while (i < L.length && L[i].trim() && !/^\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s|\||>|_{3,}\s*$|-{3,}\s*$)/.test(L[i])) p.push(L[i++].trim()); if (!p.length) p.push(L[i++]);
-      room(30); write(p.join(' ')); doc.y += 7; doc.x = side;
+      write(p.join(' ')); doc.y += 7; doc.x = side;
     }
   }
 

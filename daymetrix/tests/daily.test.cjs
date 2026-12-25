@@ -290,3 +290,8 @@ test('a job whose server run died is restarted; a runaway one stops at the spend
   const r = db.doc('users/t/jobs/dead'); await r.update({ cost: 12.5 }); asked = []; const d = await stepOnce({ ref: r, id: 'dead' }); assert.equal(asked.length, 0); assert.equal(d.status, 'paused'); assert.match(d.error, /\$12 spending limit/); assert.equal(d.cap, 24);
   await r.delete(); await db.doc('users/t/jobs/busy').delete();
 });
+test('PDF layout: links, very long words, Hebrew, emoji, wide tables and endless sections never break it', async () => {
+  const { makePdf } = require(F + 'pdf.js');
+  const body = 'See [the site](https://example.com/a), *Proverbs*, and https://example.com/' + 'long-'.repeat(60) + '\n\n\u05d7\u05e1\u05d3 \ud83d\ude42\n\n| ' + 'A | '.repeat(8) + '\n|' + '---|'.repeat(8) + '\n| ' + 'some longer words here | '.repeat(8) + '\n\n' + '## H\n**L**\n\n1. Q?\n\n___\n___\n\n'.repeat(80);
+  const r = await makePdf({ title: 'T', sections: [{ title: 'A', body }, { title: '', body: 'x' }, { title: 'C', body: '' }, { title: 'D', body: '| only | head |\n|---|---|' }] }); assert.ok(r.pages > 10 && r.pages < 60, String(r.pages)); assert.ok(r.buffer.length > 5000);
+});
