@@ -94,6 +94,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .starters{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px;align-items:flex-start}
 .starter{background:transparent;border:1px solid rgba(120,150,220,.35);color:inherit;border-radius:16px;padding:9px 13px;font-size:14px;text-align:left;cursor:pointer;max-width:90%}
 .starter:active{opacity:.6}
+/* WIDE_V1 (Travis 12/26/26): on a computer the chat uses the whole window. Phones and small tablets are unchanged. */
+@media screen and (min-width:900px){
+  .app,.thead,.msgs,.compose{max-width:none}
+  .thead,.msgs,.compose{padding-left:32px;padding-right:32px}
+  .m.assistant{max-width:94%}.m.user{max-width:70%}
+  .m.assistant table{min-width:min(560px,100%)}
+  .bottom .in{max-width:1100px}
+  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));column-gap:12px;padding-left:20px;padding-right:20px}
+  .list .meRow,.list .empty,.list .group{grid-column:1/-1}
+  .row{border-radius:14px}.row:hover{background:#1b1b1b}
+  .sheet .in{max-width:1000px}
+}
 </style>
 <script src="/avatars.js?v=8"></script>
 <script>document.write('<style>'+DM_AVATAR_CSS+'.av{flex:none;display:flex}</style>')</script>
