@@ -23,7 +23,7 @@
   .pgF input,.pgF select{background:#2c2c2c;color:var(--text);border:0;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;width:100%;min-width:0}
   .pgRow{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:15px}.pgRow small{color:var(--muted);display:block}.pgRow button{min-width:36px;min-height:36px;color:var(--muted)}
   .pg .in{max-width:760px}
-  @media screen and (min-width:900px){.pg .in{max-width:1200px}}
+  @media screen and (min-width:900px){.pg .in{max-width:1200px}.pg .pgSvg{display:block;max-width:660px;margin-left:auto;margin-right:auto}}
   .pgHead{margin:6px 0 18px}.pgHead h1{font-size:28px;line-height:1.15;margin:0;overflow-wrap:anywhere;text-wrap:balance}.pgHead p{margin:8px 0 0;color:#b4b4b4;font-size:15px}
   .pgTop .sp{flex:1}.pgTop .act{background:#2c2c2c;border-radius:12px;padding:0 14px;font-size:14px;font-weight:600}
   .rich{white-space:normal;overflow-wrap:anywhere}.rich>*{margin:0 0 9px}.rich>*:last-child{margin-bottom:0}.rich h4{font-size:1.06em;margin-top:14px}.rich h4:first-child{margin-top:0}.rich ul,.rich ol{padding-left:20px}.rich li{margin:3px 0}.rich a{color:#93b4ff}.rich code{background:#0004;border-radius:4px;padding:1px 4px}
