@@ -991,7 +991,14 @@ const FIREBASE_CONFIG = {
   appId: "1:835839226592:web:354a7576369c9890e19685"
 };
 const ADMIN_EMAIL = 'travis@jtxdgroup.com';
-const ADMIN_EMAILS = ['travis@jtxdgroup.com', 'travis@7pillarsgroup.org', 'travisdurbin73@gmail.com', 'Juliad42017@gmail.com'];
+const ADMIN_EMAILS = ['travis@jtxdgroup.com', 'travis@7pillarsgroup.org'];
+// Two family accounts, kept as SHA-256 fingerprints so no personal address sits in public code.
+const ADMIN_PRINTS = ['0006b82df05653c45f8ac6956ecda2a190056b0a283aa3d24d36796e361f4542', 'aae6fd0973dbf55cbc9015421c307d784dfbab0a9db27e3cbf7c11a6a3c34734'];
+async function isAdminEmail(email) {
+  const e = String(email || '').trim().toLowerCase(); if (!e) return false;
+  if (ADMIN_EMAILS.includes(e)) return true;
+  try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(e)); return ADMIN_PRINTS.includes([...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')); } catch (_) { return false; }
+}
 let _fbApp, _fbAuth, _fbDb, _fbFunctions, _currentUser = null, _firestoreReady = false;
 
 function initFirebase() {
@@ -1069,7 +1076,7 @@ async function loadUserDataFromFirestore() {
       applyMigrationGuards();
     } else {
       // New user — check if admin (Travis) to seed data
-      if (ADMIN_EMAILS.includes(_currentUser.email)) {
+      if (await isAdminEmail(_currentUser.email)) {
         // Admin gets existing localStorage data if present
         const local = localStorage.getItem(STORAGE_KEY);
         if (local) {
@@ -1114,28 +1121,6 @@ function applyMigrationGuards() {
   if (state.openingBalance === undefined) state.openingBalance = 0;
   if (!state.debts) state.debts = [];
   if (!state.budgetCategories) state.budgetCategories = clone(sampleData.budgetCategories);
-  // One-time self-healing fix: the starter template used to ship with
-  // fake example dollar amounts baked in (Mortgage & Rent $3,424,
-  // Groceries $1,024, etc.) instead of zeros. Anyone who never
-  // customized a given category still has that exact old number sitting
-  // in their saved data — zero out only categories that still exactly
-  // match their OLD default, leaving anything actually customized
-  // untouched. Runs every load but is a no-op once nothing matches.
-  try {
-    (function fixPlaceholderBudgetAmounts(){
-      const oldDefaults={'Income':7925,'Mortgage & Rent':3424,'Auto Payment':637,'Debt':657,'Monthly Bill':791,'Auto Insurance':170,'Groceries':1024,'Shopping':150,'Gas':200,'Fast Food':60,'Restaurants':60,'Medicines':100,'Subscriptions':145,'Tithe':200,'Giving':25,'Julia Spending':40,'Entertainment':20,'Miscellaneous':75};
-      let changed=false;
-      (state.budgetCategories||[]).forEach(c=>{
-        if(Object.prototype.hasOwnProperty.call(oldDefaults,c.name)&&Number(c.planned)===oldDefaults[c.name]){
-          c.planned=0;changed=true;
-        }
-        if(c.name==='Julia Spending'){c.name='Spouse/Partner Spending';changed=true;}
-      });
-      // Persist immediately so this is a true one-time fix, not something
-      // that silently re-applies every load because it never got saved.
-      if(changed)saveStateToFirestore();
-    })();
-  } catch(e) { console.error('fixPlaceholderBudgetAmounts failed (non-fatal):', e); }
   if (!state.goals) state.goals = [];
   if (!state.weeklyReviews) state.weeklyReviews = [];
   if (!state.rocks) state.rocks = [];
@@ -1336,7 +1321,7 @@ function getStripe() {
 
 async function checkSubscriptionStatus(user) {
   // Admin always bypasses paywall
-  if (ADMIN_EMAILS.includes(user.email)) return true;
+  if (await isAdminEmail(user.email)) return true;
   try {
     const ref = _fbDb.collection('users').doc(user.uid);
     const doc = await ref.get();
@@ -1590,11 +1575,11 @@ function normalizePriority(p){const m={'critical':'Critical','high':'High','medi
 // ── Sample data ──
 const sampleData={
   tasks:[
-    {id:'task-1001',title:'Design shared task data model',description:'Define fields for Gantt, Kanban, and List using one task record.',project:'Task Manager Build',status:'In Progress',priority:'Critical',start:'2026-04-01',due:'2026-04-08',progress:65,assigned:'Travis',dependencies:[],milestone:false,tags:['architecture','data'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
-    {id:'task-1002',title:'Implement Blocked workflow logic',description:'Require blocked reason, blocked by, and follow-up date for blocked items.',project:'Task Manager Build',status:'Blocked',priority:'High',start:'2026-04-05',due:'2026-04-12',progress:20,assigned:'Travis',dependencies:['task-1001'],milestone:false,tags:['workflow'],blockedReason:'Waiting on UI decision for blocked state details',blockedBy:'Design review',followUp:'2026-04-09',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
-    {id:'task-1003',title:'Build Gantt timeline view',description:'Primary planning surface with timeline and milestone support.',project:'Task Manager Build',status:'In Progress',priority:'Critical',start:'2026-04-07',due:'2026-04-16',progress:35,assigned:'Travis',dependencies:['task-1001'],milestone:false,tags:['gantt','ui'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
+    {id:'task-1001',title:'Design shared task data model',description:'Define fields for Gantt, Kanban, and List using one task record.',project:'Task Manager Build',status:'In Progress',priority:'Critical',start:'2026-04-01',due:'2026-04-08',progress:65,assigned:'Me',dependencies:[],milestone:false,tags:['architecture','data'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
+    {id:'task-1002',title:'Implement Blocked workflow logic',description:'Require blocked reason, blocked by, and follow-up date for blocked items.',project:'Task Manager Build',status:'Blocked',priority:'High',start:'2026-04-05',due:'2026-04-12',progress:20,assigned:'Me',dependencies:['task-1001'],milestone:false,tags:['workflow'],blockedReason:'Waiting on UI decision for blocked state details',blockedBy:'Design review',followUp:'2026-04-09',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
+    {id:'task-1003',title:'Build Gantt timeline view',description:'Primary planning surface with timeline and milestone support.',project:'Task Manager Build',status:'In Progress',priority:'Critical',start:'2026-04-07',due:'2026-04-16',progress:35,assigned:'Me',dependencies:['task-1001'],milestone:false,tags:['gantt','ui'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
     {id:'task-1004',title:'Calendar integration shell',description:'Month view plus upcoming list and manual events.',project:'Workspace Expansion',status:'To Do',priority:'Medium',start:'2026-04-10',due:'2026-04-18',progress:0,assigned:'',dependencies:['task-1003'],milestone:false,tags:['calendar'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
-    {id:'task-1005',title:'Notes module ready',description:'Handwriting note canvas with pencil support.',project:'Workspace Expansion',status:'Done',priority:'Medium',start:'2026-04-02',due:'2026-04-05',progress:100,assigned:'Travis',dependencies:[],milestone:true,tags:['notes'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
+    {id:'task-1005',title:'Notes module ready',description:'Handwriting note canvas with pencil support.',project:'Workspace Expansion',status:'Done',priority:'Medium',start:'2026-04-02',due:'2026-04-05',progress:100,assigned:'Me',dependencies:[],milestone:true,tags:['notes'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false},
     {id:'task-1006',title:'Budget ledger MVP',description:'Track income, expenses, net, and categories.',project:'Workspace Expansion',status:'To Do',priority:'High',start:'2026-04-11',due:'2026-04-20',progress:0,assigned:'',dependencies:['task-1004'],milestone:false,tags:['budget'],blockedReason:'',blockedBy:'',followUp:'',googleEventId:'',stream:'',taskType:'',timelineId:'',phase:'',calendarItem:false}
   ],
   events:[
@@ -1614,14 +1599,14 @@ const sampleData={
   mealPlans:{'2026-04-07':{Monday:{breakfast:'rec-2',lunch:'rec-3',dinner:'rec-1',snack:''},Tuesday:{breakfast:'rec-2',lunch:'rec-3',dinner:'',snack:''},Wednesday:{breakfast:'',lunch:'',dinner:'rec-1',snack:''},Thursday:{breakfast:'',lunch:'rec-3',dinner:'',snack:''},Friday:{breakfast:'rec-2',lunch:'',dinner:'rec-1',snack:''},Saturday:{breakfast:'',lunch:'',dinner:'',snack:''},Sunday:{breakfast:'',lunch:'',dinner:'',snack:''}}},
   grocery:[{id:'gro-1',text:'ground beef',qty:'2 lb',category:'Meat',checked:false}],
   familyMembers:[
-    {id:'fm-1',name:'Travis',color:'#4d8dff',emoji:'✝️'},
-    {id:'fm-2',name:'Wife',color:'#f472b6',emoji:'🌸'}
+    {id:'fm-1',name:'Me',color:'#4d8dff',emoji:'🙂'},
+    {id:'fm-2',name:'Spouse',color:'#f472b6',emoji:'🌸'}
   ],
   familyEvents:[],
   projects:[],
   archivedProjects:[],
   resources:[
-    {id:'res-1',name:'Family Car',emoji:'🚗',notes:'2019 Highlander'},
+    {id:'res-1',name:'Family Car',emoji:'🚗',notes:''},
     {id:'res-2',name:'Home Office',emoji:'💼',notes:'Do Not Disturb when locked'},
     {id:'res-3',name:'Guest Room',emoji:'🛏',notes:''}
   ],
@@ -1717,24 +1702,8 @@ const sampleData={
       transactions:[]
     }
   },
-  bills:[
-    {id:'bill-1',name:'Rent — FirstKey',amount:3424,dueDay:1,category:'Housing',autopay:false,notes:''},
-    {id:'bill-2',name:'Capital One Auto',amount:637,dueDay:22,category:'Auto',autopay:false,notes:'4x past due — call if struggling'},
-    {id:'bill-3',name:'OneMain Financial',amount:470,dueDay:23,category:'Debt',autopay:false,notes:'Call for hardship deferral'},
-    {id:'bill-4',name:'Concora / Milestone',amount:187,dueDay:5,category:'Debt',autopay:false,notes:'Over limit — cancel credit protection'},
-    {id:'bill-5',name:'USAA Amex',amount:15,dueDay:28,category:'Debt',autopay:false,notes:'Nearly maxed'},
-    {id:'bill-6',name:'AT&T',amount:600,dueDay:15,category:'Utilities',autopay:true,notes:'Call & negotiate — target -$200/mo'},
-    {id:'bill-7',name:'Gateway Internet',amount:50,dueDay:19,category:'Utilities',autopay:true,notes:''},
-    {id:'bill-8',name:'Insurance / Utils',amount:411,dueDay:18,category:'Insurance',autopay:true,notes:''},
-    {id:'bill-9',name:'Storage (2 units)',amount:285,dueDay:19,category:'Storage',autopay:false,notes:'Eliminate 1 unit — saves $142/mo'},
-    {id:'bill-10',name:'Planet Fitness',amount:27,dueDay:10,category:'Health',autopay:true,notes:''}
-  ],
-  debts:[
-    {id:'debt-1',name:'Capital One Auto',balance:21791,apr:24.99,minPayment:637,dueDay:22,notes:''},
-    {id:'debt-2',name:'OneMain Financial',balance:13688,apr:29.99,minPayment:470,dueDay:23,notes:''},
-    {id:'debt-3',name:'Concora / Milestone',balance:1382,apr:35.9,minPayment:187,dueDay:5,notes:'Snowball target #1'},
-    {id:'debt-4',name:'USAA Amex',balance:365.8,apr:28,minPayment:15,dueDay:28,notes:'Snowball target #2'}
-  ],
+  bills:[],
+  debts:[],
   budgetCategories:[
     {name:'Income',planned:0,type:'income'},
     {name:'Mortgage & Rent',planned:0,type:'fixed'},
@@ -3694,7 +3663,7 @@ function parseAmount(raw){
 
 function guessCategory(desc){
   const d=(desc||'').toLowerCase();
-  if(/rent|firstkey|apartments/.test(d))return 'Mortgage & Rent';
+  if(/rent|apartments/.test(d))return 'Mortgage & Rent';
   if(/netflix|hulu|disney|prime video|peacock|spotify|siriusxm|directv|pureflix|kindle|microsoft|gamma|allstate|gateway|storage/.test(d))return 'Subscriptions';
   if(/walmart|amazon|target|costco|sam\'s/.test(d))return 'Shopping';
   if(/mcdonald|taco bell|kfc|domino|burger king|wendy|chick-fil|popeyes|sonic|arby/.test(d))return 'Fast Food';
@@ -3702,8 +3671,8 @@ function guessCategory(desc){
   if(/shell|chevron|exxon|bp|circle k|quiktrip|phillips|casey|speedway/.test(d))return 'Gas';
   if(/cvs|walgreen|pharmacy|doctor|clinic|mercy/.test(d))return 'Medicines';
   if(/church|tithe|ministry|element|antioch|gateway/.test(d))return 'Tithe';
-  if(/capital one|onemain|concora|usaa|ally/.test(d))return 'Debt';
-  if(/stlcc|boeing|payroll|deposit|transfer/.test(d))return 'INCOME';
+  if(/capital one|onemain|synchrony|discover|usaa|ally/.test(d))return 'Debt';
+  if(/payroll|direct dep|deposit|transfer/.test(d))return 'INCOME';
   if(/kroger|schnucks|aldi|whole foods|trader joe|hy-vee/.test(d))return 'Groceries';
   if(/at&t|verizon|t-mobile|sprint/.test(d))return 'Monthly Bill';
   if(/allstate|geico|state farm|progressive/.test(d))return 'Auto Insurance';
@@ -3847,7 +3816,7 @@ function showImportReview(bankName,filename,rows){
 }
 
 function getCategoryOptions(selected){
-  const cats=['INCOME','Mortgage & Rent','Auto Payment','Debt','Monthly Bill','Auto Insurance','Groceries','Shopping','Gas','Fast Food','Restaurants','Snacks','Medicines','Subscriptions','Tithe','Giving','Julia Spending','Cash','Entertainment','Alcohol & Bars','Savings','Miscellaneous'];
+  const cats=['INCOME','Mortgage & Rent','Auto Payment','Debt','Monthly Bill','Auto Insurance','Groceries','Shopping','Gas','Fast Food','Restaurants','Snacks','Medicines','Subscriptions','Tithe','Giving','Spouse/Partner Spending','Cash','Entertainment','Alcohol & Bars','Savings','Miscellaneous'];
   return cats.map(c=>`<option value="${c}" ${c===selected?'selected':''}>${c}</option>`).join('');
 }
 
