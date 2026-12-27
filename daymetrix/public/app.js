@@ -197,7 +197,7 @@ function startData() {
   coll('vendors').orderBy('name').onSnapshot(s => { allVendors = s.docs.map(d => ({ id: d.id, ...d.data() })); window._vendorsLive = true; }, () => {});
   if (_todoUnsub) _todoUnsub();
   _todoUnsub = coll('todos').where('done', '==', false).onSnapshot(s => { _todos = s.docs.map(d => ({ id: d.id, ...d.data() })); renderToday(); }, () => {});
-  loadChecks().then(renderToday);
+  Promise.all([loadChecks(), loadLists()]).then(renderToday);
 }
 
 // ── Tabs ──
@@ -224,71 +224,34 @@ function dmFrame(pageId, src) {
   page.innerHTML = `<div class="small muted" style="margin:0 0 8px">Signs in separately the first time. <a href="${src}" target="_blank" rel="noopener">Open full screen ↗</a></div><iframe class="dm-frame" src="${src}" allow="clipboard-write; microphone; notifications"></iframe>`;
 }
 
-// ── Checklist (from the Office Manager manual) ──
+// ── Checklist ──
+// OFFICE_LISTS_V1 (Travis 12/27/26): a company's own checklist lives in its private
+// JobsMetrix data (companies/{id}/officeLists/checklist, office roles only), never in this
+// public code. A company without one gets this plain starter list.
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DAILY = [
-  ['mail', 'Check officemanager@ email: payment notices, receipt alerts, customer emails'],
-  ['money', 'Work the money to-dos first: bucket transfers, pay a sub, invoice follow-ups'],
-  ['qc', 'Check the Quick Capture inbox in JobsMetrix for anything that needs a job'],
-  ['deposit', 'Match yesterday\'s QuickBooks deposit to the invoices inside it'],
-  ['buckets', 'Bucket transfers done for every payment that came in'],
-  ['receipts', 'Review new receipts and log them to the right job'],
-  ['leads', 'Work the Leads list'],
-  ['logs', 'Before you leave: chase any job with no daily log yesterday'],
-  ['cos', 'Before you leave: approved change orders have their invoice emailed'],
-  ['vbills', 'Before you leave: every vendor invoice that came in today is entered as a vendor bill'],
-];
-const WEEKLY = [
-  [1, 'bankfeed', 'Categorize last week\'s QuickBooks bank feed'],
-  [1, 'billscheck', 'Bills to Pay check: compare "Pay now" with Regular Checking, tell Travis if short'],
-  [3, 'overdue', 'Check the Invoicing page for Overdue and follow up'],
-  [4, 'scorecard', 'Fill in the L10 Scorecard numbers'],
-  [5, 'pl', 'Build the weekly P&L for Jason and Travis'],
-  [5, 'jasonpay', 'Jason\'s weekly pay'],
-];
-// SALES_RHYTHM_V1 (Travis 12/24/26): Jason gets a sales rhythm instead of the
-// office checklist. Each person's checkmarks are already saved separately.
-const SALES_DAILY = [
-  ['inbox', 'Check email and texts for new leads and investor requests'],
-  ['newleads', 'Enter every new lead in JobsMetrix Leads (Quick Capture or voice is fine)'],
-  ['followups', 'Work every lead with a next step due today'],
-  ['hipshots', 'Send every Hipshot promised and move it to Hipshot Sent'],
-  ['proposals', 'Follow up on every proposal that has been sent'],
-  ['sold', 'Sold a job? PM checklist and sales packet in JobsMetrix before final signature'],
-  ['promises', 'Every client promise written in JobsMetrix (if it isn\'t documented, it didn\'t happen)'],
-  ['dates', 'Confirm start dates and crew capacity with Travis before promising them'],
-  ['eod', 'Before you leave: every lead has a next step and a date'],
-];
-const SALES_WEEKLY = [
-  [1, 'pipeline', 'Review the pipeline in Leads and set this week\'s follow-ups'],
-  [4, 'scorecard', 'Sales numbers for the L10 Scorecard: leads, appointments, proposals, signed with deposit'],
-  [5, 'forecast', 'Tell Travis what is coming: expected jobs and start dates, so he can plan crews and cash'],
-  [5, 'marketing', 'Marketing check-in with Alicia: what ran, leads by source'],
-];
-const SALES_EMAILS = new Set(['jason@7pillarsgroup.org']);
-// CREW_COMPANY_V1: the lists above are JTXD's own office manual. Every other company gets a plain starter list.
-const OTHER_DAILY = [
-  ['mail', 'Check email for customer questions, payments and receipts'],
-  ['money', 'Work the money to-dos: invoices to send, bills to pay, payments to follow up'],
-  ['leads', 'Follow up with every lead that has a next step due'],
-  ['receipts', 'Log new receipts to the right job'],
-  ['logs', 'Before you leave: check that every active job has a daily log'],
-];
-const OTHER_WEEKLY = [
-  [1, 'schedule', 'Set this week\'s crew schedule'],
-  [3, 'overdue', 'Check for overdue invoices and follow up'],
-  [5, 'review', 'Review jobs in progress: on schedule, on budget, what is stuck'],
-];
-function isSalesRhythm() { return SALES_EMAILS.has((conCurrentUser?.email || '').toLowerCase()); }
-function salesMonthly(d) { return d.getDate() <= 7 ? [['samepage', 'Monthly same-page meeting with Travis']] : []; }
-function monthlyItems(d) {
-  const day = d.getDate(), out = [];
-  if (day <= 7) out.push(['close', 'Month-end close for last month (manual checklist)'], ['stmts', 'Download Bluevine statements for every account']);
-  if (day <= 5) out.push(['lease', 'Pay the office lease ($2,000) from Overhead']);
-  if (day >= 11 && day <= 13) out.push(['pay13', 'Julia\'s pay on the 13th']);
-  if (day >= 23 && day <= 25) out.push(['pay25', 'Julia\'s pay on the 25th']);
-  return out;
+const STARTER_LIST = {
+  daily: [
+    { id: 'mail', text: 'Check email for customer questions, payments and receipts' },
+    { id: 'money', text: 'Work the money to-dos: invoices to send, bills to pay, payments to follow up' },
+    { id: 'leads', text: 'Follow up with every lead that has a next step due' },
+    { id: 'receipts', text: 'Log new receipts to the right job' },
+    { id: 'logs', text: 'Before you leave: check that every active job has a daily log' },
+  ],
+  weekly: [
+    { day: 1, id: 'schedule', text: 'Set this week\'s crew schedule' },
+    { day: 3, id: 'overdue', text: 'Check for overdue invoices and follow up' },
+    { day: 5, id: 'review', text: 'Review jobs in progress: on schedule, on budget, what is stuck' },
+  ],
+  monthly: [],
+};
+let _lists; // undefined until loaded, null when the company has no list of its own
+async function loadLists() {
+  try { const s = await coll('officeLists').doc('checklist').get(); _lists = s.exists ? s.data() : null; }
+  catch (e) { _lists = null; }
 }
+function myList() { if (_lists === undefined) return { daily: [], weekly: [], monthly: [] }; const l = _lists && ((isSalesRhythm() && _lists.sales) || _lists.office); return l ? { daily: l.daily || [], weekly: l.weekly || [], monthly: l.monthly || [] } : STARTER_LIST; }
+const SALES_EMAILS = new Set(['jason@7pillarsgroup.org']); // gets the sales rhythm and no office money tabs
+function isSalesRhythm() { return SALES_EMAILS.has((conCurrentUser?.email || '').toLowerCase()); }
 const ymd = d => d.toISOString().split('T')[0];
 function periodKeys() {
   const d = new Date(), mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -416,11 +379,10 @@ function renderToday() {
     return `<label class="chk${on ? ' done' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleCheck('${key}','${id}',this.checked)"><span>${esc(label)}</span></label>`; };
   const dow = now.getDay();
   const sales = isSalesRhythm();
-  const jtxd = isJTXDCompany();
-  const DAILY_L = !jtxd ? OTHER_DAILY : sales ? SALES_DAILY : DAILY, WEEKLY_L = !jtxd ? OTHER_WEEKLY : sales ? SALES_WEEKLY : WEEKLY;
-  const weekly = WEEKLY_L.filter(w => w[0] <= Math.max(dow, 1) || dow === 0 || dow === 6);
-  const monthly = !jtxd ? [] : sales ? salesMonthly(now) : monthlyItems(now);
-  const doneDaily = DAILY_L.filter(([id]) => (_checks[p.day] || {})[id]).length;
+  const L = myList(), DAILY_L = L.daily;
+  const weekly = L.weekly.filter(w => w.day <= Math.max(dow, 1) || dow === 0 || dow === 6);
+  const monthly = L.monthly.filter(m => now.getDate() >= m.from && now.getDate() <= m.to);
+  const doneDaily = DAILY_L.filter(({ id }) => (_checks[p.day] || {})[id]).length;
   const others = allTeamMembers.filter(m => m.email).map(m => `<option value="${esc(m.email)}"${(m.email || '').toLowerCase() === (conCurrentUser.email || '').toLowerCase() ? ' selected' : ''}>${esc(m.name || m.email)}</option>`).join('');
   page.innerHTML = `
     <div style="max-width:1200px;margin:0 auto">
@@ -444,14 +406,14 @@ function renderToday() {
         <div>
           <div class="kt-card" style="margin-bottom:14px">
             <div class="kt-card-head"><h3>☀️ ${sales ? 'Sales rhythm' : 'Daily rhythm'}</h3><span class="small muted">${doneDaily} of ${DAILY_L.length}</span></div>
-            <div style="padding-bottom:8px">${DAILY_L.map(([id, l]) => chk(p.day, id, l)).join('')}</div>
+            <div style="padding-bottom:8px">${DAILY_L.map(x => chk(p.day, x.id, x.text)).join('')}</div>
           </div>
           <div class="kt-card" style="margin-bottom:14px">
             <div class="kt-card-head"><h3>🗓️ This week</h3></div>
-            <div style="padding-bottom:8px">${weekly.map(([d, id, l]) => chk(p.week, id, DOW[d] + ': ' + l)).join('')}</div>
+            <div style="padding-bottom:8px">${weekly.map(x => chk(p.week, x.id, DOW[x.day] + ': ' + x.text)).join('')}</div>
           </div>
           ${monthly.length ? `<div class="kt-card" style="margin-bottom:14px"><div class="kt-card-head"><h3>📆 This month</h3></div>
-            <div style="padding-bottom:8px">${monthly.map(([id, l]) => chk(p.month, id, l)).join('')}</div></div>` : ''}
+            <div style="padding-bottom:8px">${monthly.map(x => chk(p.month, x.id, x.text)).join('')}</div></div>` : ''}
         </div>
       </div>
     </div>`;
