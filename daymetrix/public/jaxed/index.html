@@ -116,8 +116,22 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="av" style="display:flex;justify-content:center"><script>document.write('<img src="/jaxed/icon-512.png" width="120" height="120" alt="" style="border-radius:28px">')</script></div>
     <h1>Jaxed</h1>
     <p>Meet the Jaxed Crew, run by your Life CEO.</p>
-    <button class="gbtn" id="signin">Sign in with Google</button>
+    <div id="signBox">
+      <iframe id="bridge" title="Sign in with Google" style="border:0;width:260px;height:52px;display:block;margin:0 auto;color-scheme:dark"></iframe>
+      <p class="k">Use the Google login you use for DayMetrix and JobsMetrix.</p>
+      <p><button class="k" id="signin" style="text-decoration:underline">Use a different Jaxed account</button></p>
+    </div>
+    <p id="loginWait" class="hidden">Opening your Crew…</p>
+    <div id="loginRetry" class="hidden"><button class="gbtn" id="retryBtn">Try again</button></div>
     <p id="loginErr" style="color:var(--danger)"></p>
+  </div>
+  <div id="connect" class="login hidden">
+    <h1>Use one login?</h1>
+    <p id="cnMsg"></p>
+    <p id="cnWarn"></p>
+    <button class="gbtn" id="cnYes">Connect them</button>
+    <p><button class="btn" id="cnLater">Not now</button></p>
+    <p id="cnErr" style="color:var(--danger)"></p>
   </div>
   <div id="noAccess" class="login hidden">
     <h1>Almost there</h1>
@@ -179,9 +193,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 })();
 </script>
 <script src="/__/firebase/init.js"></script>
+<script src="/jaxed/onelogin.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+if (window.ONE_LOGIN_TEST) window.ONE_LOGIN_TEST(firebase.auth(), 'dm');
 const auth = firebase.auth(), db = firebase.firestore(), fns = firebase.functions();
 const call = (name, data) => fns.httpsCallable(name)(data || {}).then((r) => r.data);
 let isAdmin = false, ownerAcct = false;
@@ -204,14 +220,34 @@ $('signin').onclick = async () => {
   try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
   catch (e) { $('loginErr').textContent = e.message; }
 };
-$('naSignout').onclick = () => auth.signOut();
-auth.onAuthStateChanged(async (u) => {
-  uid = u ? u.uid : null;
-  $('login').classList.toggle('hidden', !!u);
-  $('noAccess').classList.add('hidden');
-  $('home').classList.add('hidden');
-  dmSetPhotos({}); agents = [];
-  if (!u) return;
+$('naSignout').onclick = () => one.signOut();
+// ONE_LOGIN_V1: exactly one of these screens shows at a time. Nothing of a Crew is left behind when it closes.
+let live = []; const keep = (off) => live.push(off);
+function screen(name) {
+  for (const id of ['login', 'connect', 'noAccess', 'home']) $(id).classList.toggle('hidden', id !== name);
+  if (name !== 'home') { live.forEach((off) => off()); live = []; if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent(); unsubMsgs = unsubAgent = null; uid = null; openId = null; agents = []; approvals = []; dmSetPhotos({}); $('list').innerHTML = ''; $('thread').classList.add('hidden'); $('msgs').innerHTML = ''; $('sheet').classList.add('hidden'); $('sheetIn').innerHTML = ''; }
+  // The sign-in frame has to stay on the page to keep working, so it is only ever covered, never removed.
+  $('signBox').classList.toggle('hidden', name !== 'login');
+}
+function loginPart(p) { screen('login'); $('signBox').classList.toggle('hidden', p !== 'sign'); $('loginWait').classList.toggle('hidden', p !== 'wait'); $('loginRetry').classList.toggle('hidden', p !== 'retry'); $('loginErr').textContent = ''; }
+const one = OneLogin.make({ auth, call, ui: {
+  login: () => loginPart('sign'), wait: () => loginPart('wait'), problem: (t) => { $('loginErr').textContent = t; },
+  trouble: (t, again) => { loginPart('retry'); $('loginErr').textContent = t; $('retryBtn').onclick = again; },
+  off: (why, email) => { screen('noAccess'); $('noAccessMsg').textContent = why === 'paused' ? 'Your Jaxed access is paused. Contact your admin.' : why === 'no_company' ? `${email} isn't on a JobsMetrix team, so there's no company to open.` : why === 'other_company' ? 'Your Jaxed belongs to a different JobsMetrix company. Contact your admin.' : `Jaxed isn't turned on for ${email} yet.`; },
+  connect: ({ day, jaxed, yes, later }) => {
+    screen('connect'); $('cnErr').textContent = ''; $('cnYes').disabled = false;
+    $('cnMsg').innerHTML = jaxed ? `DayMetrix knows you as <b>${esc(day)}</b>. Your Jaxed Crew is under <b>${esc(jaxed)}</b>. Connect them once and you'll only need the DayMetrix login.` : `Jaxed isn't turned on for <b>${esc(day)}</b>. If your Crew is under a different Google account, sign in to it once to connect them.`;
+    $('cnWarn').textContent = jaxed ? `From then on, anyone who can sign in as ${day} can open your whole Crew, including private bots.` : '';
+    $('cnYes').textContent = jaxed ? 'Connect them' : 'Sign in to my Jaxed account'; $('cnLater').textContent = jaxed ? 'Not now' : 'Use a different login';
+    $('cnYes').onclick = async () => { $('cnYes').disabled = true; $('cnErr').textContent = '';
+      try { jaxed ? await yes() : await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); } catch (e) { $('cnErr').textContent = /popup-closed|cancelled-popup/.test(e.code) ? '' : e.message; } $('cnYes').disabled = false; };
+    $('cnLater').onclick = jaxed ? later : () => one.signOut();
+  },
+  enter: openCrew,
+} });
+one.start();
+async function openCrew(u) {
+  loginPart('wait'); uid = u.uid; const mine = u.uid;
   let p;
   try { p = await call('provision'); }
   catch (e) {
@@ -219,46 +255,47 @@ auth.onAuthStateChanged(async (u) => {
     try { await db.collection(`users/${uid}/agents`).limit(1).get(); p = { access: true, admin: u.email === 'travis@jtxdgroup.com' }; }
     catch (_) { p = { access: false, status: 'error', err: e.message }; }
   }
+  if (uid !== mine) return; // signed out while we were checking
   if (!p.access) {
     $('noAccessMsg').textContent = p.status === 'paused' ? 'Your Jaxed access is paused. Contact your admin.' : p.status === 'error' ? `Couldn't check your access: ${p.err}` : `${u.email} doesn't have Jaxed access yet.`;
-    $('noAccess').classList.remove('hidden');
+    const msg = $('noAccessMsg').textContent; screen('noAccess'); $('noAccessMsg').textContent = msg;
     return;
   }
   isAdmin = !!p.admin; ownerAcct = isAdmin;
-  $('home').classList.remove('hidden');
+  screen('home');
   const gq = new URLSearchParams(location.search).get('google');
   if (gq) { history.replaceState(null, '', '/jaxed/'); setTimeout(() => { showSettings(); toast(gq === 'connected' ? 'Google connected.' : `Google connection ${gq}. Try again.`); }, 400); }
   $('me').textContent = (u.displayName || 'TD').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  db.collection(`users/${uid}/agents`).onSnapshot((s) => {
+  keep(db.collection(`users/${uid}/agents`).onSnapshot((s) => {
     agents = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => !a.archived);
     renderHome();
-  }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; });
-  db.collection(`users/${uid}/jobs`).where('status', 'in', ['running', 'paused']).onSnapshot((s) => { jobList = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (openId && redrawThread) redrawThread(); }, () => {});
-  db.collection(`users/${uid}/avatars`).onSnapshot((s) => {
+  }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; }));
+  keep(db.collection(`users/${uid}/jobs`).where('status', 'in', ['running', 'paused']).onSnapshot((s) => { jobList = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (openId && redrawThread) redrawThread(); }, () => {}));
+  keep(db.collection(`users/${uid}/avatars`).onSnapshot((s) => {
     dmSetPhotos(Object.fromEntries(s.docs.map((d) => [d.id, d.data().data])));
     if (agents.length) renderHome();
     const a = openId && agents.find((x) => x.id === openId); if (a) $('tBlob').innerHTML = face(a, 42);
-  }, () => {});
-  db.collection(`users/${uid}/approvals`).where('status', 'in', ['pending', 'sending', 'failed', 'unsure']).onSnapshot((s) => {
+  }, () => {}));
+  keep(db.collection(`users/${uid}/approvals`).where('status', 'in', ['pending', 'sending', 'failed', 'unsure']).onSnapshot((s) => {
     approvals = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.toMillis && b.at.toMillis()) || 0) - ((a.at && a.at.toMillis && a.at.toMillis()) || 0));
     const n = approvals.filter(cardNeedsYou).length;
     $('apprBadge').textContent = n; $('apprBadge').classList.toggle('hidden', !n);
     if (sheetIsCards && !$('sheet').classList.contains('hidden')) showCards();
     if (openId && redrawThread) redrawThread();
-  });
-  if (isAdmin) db.doc(`users/${uid}/settings/credits`).onSnapshot((s) => {
+  }));
+  if (isAdmin) keep(db.doc(`users/${uid}/settings/credits`).onSnapshot((s) => {
     credits = s.exists ? s.data() : null;
     const left = credits && credits.balance != null ? Math.max(0, credits.balance - (credits.spent || 0)) : null, b = $('creditBar');
     const out = !!(credits && credits.out), low = left != null && left <= 15;
     b.classList.toggle('hidden', !out && !low); b.classList.toggle('out', out);
     b.textContent = out ? 'Claude API credits have run out. The Crew can\'t answer until you add more.' : `About $${(left || 0).toFixed(2)} of Claude credit left. The Crew stops at zero.`;
     b.onclick = showSettings;
-  }, () => {});
-  db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1).onSnapshot((s) => {
+  }, () => {}));
+  keep(db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1).onSnapshot((s) => {
     const d = s.docs[0];
     $('brainTxt').textContent = d ? `Shared brain · updated ${when(d.data().at)}` : 'Shared brain · empty';
-  });
-});
+  }));
+}
 
 // CREW_ORDER_V1 (Travis 12/24/26): the list keeps one fixed order (his Grok Bots order)
 // instead of jumping around by latest message. Bots not named here come after, by their own order.
@@ -459,7 +496,7 @@ async function showSettings() {
   const name = (id) => (agents.find((a) => a.id === id) || {}).name || id;
   const pushOn = ('Notification' in window) && Notification.permission === 'granted';
   sheet(`<h2>Settings <button id="sheetClose" style="font-size:26px">×</button></h2>
-  <div class="card"><div class="k">Signed in as</div>${esc(auth.currentUser.email)}</div>
+  <div class="card"><div class="k">Signed in as</div>${esc((one.day() || auth.currentUser).email)}${one.day() && one.day().email !== auth.currentUser.email ? `<div class="k">Crew: ${esc(auth.currentUser.email)}</div>` : ''}</div>
   ${isAdmin ? '<div class="card"><div class="k">Admin</div>Members, invites, usage and the waitlist.<div class="btns"><button class="btn ok" id="adminBtn">Open Admin</button></div></div>' : ''}
   <div class="card"><div class="k">Google (Gmail + Calendar)</div>${ownerAcct ? 'Connected through your Google Workspace. Nothing is emailed until you tap Approve on its card.' : gset.connected ? `Connected: ${esc(gset.email || '')}` : gset.brokenAt ? 'Disconnected by Google. Reconnect to keep email and calendar working.' : 'Not connected. Your Crew can\'t see your calendar or clean your inbox yet.'}
     ${ownerAcct ? '' : `<div class="btns">${gset.connected ? '<button class="btn" id="gOff">Disconnect</button>' : '<button class="btn ok" id="gOn">Connect Google</button>'}</div><div class="k" id="gMsg" style="margin-top:6px">Jaxed can read mail, archive junk and save drafts. It can never send or delete.</div>`}</div>
@@ -485,7 +522,7 @@ async function showSettings() {
   <button class="btn" id="signout" style="margin-top:12px">Sign out</button>
   ${ownerAcct ? '' : `<div class="card" style="margin-top:18px"><div class="k">Delete my account</div>Erases your Crew, chats, notes and Google connection for good. Type DELETE to confirm.
     <div class="btns"><input id="delTxt" autocomplete="off" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;width:120px"><button class="btn no" id="delBtn">Delete everything</button></div><div class="k" id="delMsg"></div></div>`}`);
-  $('signout').onclick = () => { auth.signOut(); $('sheet').classList.add('hidden'); };
+  $('signout').onclick = () => { $('sheet').classList.add('hidden'); one.signOut(); };
   if ($('adminBtn')) $('adminBtn').onclick = showAdmin;
   if ($('gOn')) $('gOn').onclick = async () => {
     $('gMsg').textContent = 'Opening Google…';
@@ -496,7 +533,7 @@ async function showSettings() {
   if ($('delBtn')) $('delBtn').onclick = async () => {
     if ($('delTxt').value !== 'DELETE') { $('delMsg').textContent = 'Type DELETE exactly.'; return; }
     $('delMsg').textContent = 'Deleting…';
-    try { await call('deleteMyData', { confirm: 'DELETE' }); await auth.signOut(); location.href = '/jaxed/'; } catch (e) { $('delMsg').textContent = e.message; }
+    try { await call('deleteMyData', { confirm: 'DELETE' }); await one.signOut(); location.href = '/jaxed/'; } catch (e) { $('delMsg').textContent = e.message; }
   };
   if ($('crSave')) $('crSave').onclick = async () => {
     const bal = parseFloat($('crBal').value), amt = parseFloat($('crAmt').value) || 0, day = $('crDay').value;
@@ -556,7 +593,7 @@ async function showAdmin() {
     else await ref.set({ name: name || '', status: 'active', role: 'member', monthlyCap: cap, invitedAt: firebase.firestore.FieldValue.serverTimestamp() });
   };
   $('invBtn').onclick = async () => {
-    try { await invite($('invEmail').value, $('invName').value.trim(), Math.max(0, +$('invCap').value || 0)); toast('Access given. Tell them to sign in at daymetrix.com/jaxed with that Google account.'); showAdmin(); }
+    try { await invite($('invEmail').value, $('invName').value.trim(), Math.max(0, +$('invCap').value || 0)); toast('Access given. Tell them to sign in at daymetrix.com with that Google account (the one they use for JobsMetrix).'); showAdmin(); }
     catch (e) { $('invMsg').textContent = e.message; }
   };
   document.querySelectorAll('[data-wl]').forEach((b) => (b.onclick = async () => {

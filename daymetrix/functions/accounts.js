@@ -173,7 +173,7 @@ exports.googleAuthUrl = onCall(async (req) => {
 });
 
 exports.googleCallback = onRequest({ secrets: [GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY] }, async (req, res) => {
-  const back = (q) => res.redirect(302, `${APP_URL}/jaxed/?google=${q}`);
+  const back = (q) => res.redirect(302, `https://daymetrix.com/jaxed/?google=${q}`); // where the one sign-in lives
   try {
     const { code, state, error } = req.query;
     if (error || !code || !state || !/^[a-f0-9]{48}$/.test(String(state))) return back('cancelled');
@@ -247,6 +247,8 @@ exports.deleteMyData = onCall({ secrets: [TOKEN_KEY], timeoutSeconds: 300 }, asy
   if (isAdminEmail(email)) throw new HttpsError('permission-denied', 'The owner account can\'t be wiped from the app.');
   const uid = req.auth.uid;
   await revokeGoogle(uid).catch(() => {});
+  const crew = await db().doc(`crewCompanies/${uid}`).get(); // ONE_LOGIN_V1: forget which login opened it
+  if (crew.exists) { await db().doc(`loginLinks/${crew.data().jmUid}`).delete(); await crew.ref.delete(); }
   await db().recursiveDelete(db().doc(`users/${uid}`));
   if (email) await db().doc(`members/${email}`).set({ status: 'removed', dataDeletedAt: FieldValue.serverTimestamp(), uid: FieldValue.delete() }, { merge: true });
   await admin.auth().deleteUser(uid).catch(() => {});

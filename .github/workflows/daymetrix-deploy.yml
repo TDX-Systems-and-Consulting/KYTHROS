@@ -18,7 +18,7 @@ jobs:
       - name: Code check and bot tests (sending, approvals, routines)
         run: |
           for f in functions/*.js public/*.js public/jaxed/*.js; do node --check "$f"; done
-          node --test tests/bots.test.cjs tests/daily.test.cjs
+          node --test tests/bots.test.cjs tests/daily.test.cjs tests/login.test.cjs
       - name: Security rules tests (users can't see each other's data)
         working-directory: daymetrix/tests
         run: |

@@ -23,6 +23,7 @@ const FINANCIALS_TAB_ALLOWED_EMAILS = new Set(['travis@7pillarsgroup.org', 'jaso
 firebase.initializeApp(CON_FIREBASE_CONFIG);
 var conDb = firebase.firestore();
 var conAuth = firebase.auth();
+if (window.ONE_LOGIN_TEST) window.ONE_LOGIN_TEST(conAuth, 'jm');
 var conFunctions = firebase.functions();
 var conStorage = firebase.storage();
 var conCurrentUser = null, currentCompanyId = null, currentUserRole = null, currentUserTeamData = null;
@@ -131,6 +132,24 @@ function showSignIn(text) {
   document.getElementById('signin').style.display = '';
   document.getElementById('signinMsg').textContent = text || '';
 }
+// ONE_LOGIN_V1: signing out here closes Jaxed too (its session is a separate one behind the scenes).
+function dmSignOut() {
+  let done = false;
+  const finish = () => { if (done) return; done = true; window.removeEventListener('message', heard); f.remove(); conAuth.signOut().then(() => location.reload()); };
+  const f = document.createElement('iframe'); f.style.display = 'none'; f.src = '/bridge.html?bye';
+  const heard = e => { if (e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.oneLogin) finish(); };
+  window.addEventListener('message', heard); document.body.appendChild(f); setTimeout(finish, 4000);
+}
+window.dmSignOut = dmSignOut;
+// The Jaxed button shows for anyone whose Jaxed is turned on; Jaxed's own server answers.
+async function showJaxedButton() {
+  const b = document.getElementById('jaxedBtn'); if (!b || !conCurrentUser) return;
+  try {
+    const r = await fetch('https://us-central1-daymetrix.cloudfunctions.net/openJaxed', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: { token: await conCurrentUser.getIdToken(), check: true } }) });
+    const s = ((await r.json()).result || {}).state;
+    b.style.display = s === 'open' || DM_OWNER_EMAILS.has((conCurrentUser.email || '').toLowerCase()) ? '' : 'none';
+  } catch (e) { b.style.display = DM_OWNER_EMAILS.has((conCurrentUser.email || '').toLowerCase()) ? '' : 'none'; }
+}
 async function resolveCompany(email) {
   let s = await conDb.collection('companies').where('ownerEmail', '==', email).limit(1).get();
   if (!s.empty) return { id: s.docs[0].id, owner: true };
@@ -162,13 +181,13 @@ conAuth.onAuthStateChanged(async user => {
     currentUserRole = co.owner ? 'Owner' : (currentUserTeamData && currentUserTeamData.role) || '';
     if (!canViewFinancialsTab()) { await conAuth.signOut(); showSignIn('The office tabs are for the office manager and owners. Your AI crew is at daymetrix.com/jaxed.'); return; }
     await loadNotifyRouting();
-    document.getElementById('who').innerHTML = `${esc(myName())}<br><span style="font-size:.7rem">${esc(currentUserRole)} · <a href="#" onclick="conAuth.signOut();return false">Sign out</a></span>`;
+    document.getElementById('who').innerHTML = `${esc(myName())}<br><span style="font-size:.7rem">${esc(currentUserRole)} · <a href="#" onclick="dmSignOut();return false">Sign out</a></span>`;
     if (DM_OWNER_EMAILS.has(email)) document.querySelectorAll('.dm-owner').forEach(b => b.style.display = '');
     // SALES_RHYTHM_V1: sales sees Today only; Bills to Pay and Job Money are office tabs.
     document.querySelectorAll('.dm-office').forEach(b => b.style.display = SALES_EMAILS.has(email) ? 'none' : '');
     document.getElementById('signin').style.display = 'none';
     document.getElementById('app').style.display = '';
-    startData();
+    startData(); showJaxedButton();
   } catch (e) { showSignIn('Could not load: ' + e.message); }
 });
 
@@ -247,6 +266,19 @@ const SALES_WEEKLY = [
   [5, 'marketing', 'Marketing check-in with Alicia: what ran, leads by source'],
 ];
 const SALES_EMAILS = new Set(['jason@7pillarsgroup.org']);
+// CREW_COMPANY_V1: the lists above are JTXD's own office manual. Every other company gets a plain starter list.
+const OTHER_DAILY = [
+  ['mail', 'Check email for customer questions, payments and receipts'],
+  ['money', 'Work the money to-dos: invoices to send, bills to pay, payments to follow up'],
+  ['leads', 'Follow up with every lead that has a next step due'],
+  ['receipts', 'Log new receipts to the right job'],
+  ['logs', 'Before you leave: check that every active job has a daily log'],
+];
+const OTHER_WEEKLY = [
+  [1, 'schedule', 'Set this week\'s crew schedule'],
+  [3, 'overdue', 'Check for overdue invoices and follow up'],
+  [5, 'review', 'Review jobs in progress: on schedule, on budget, what is stuck'],
+];
 function isSalesRhythm() { return SALES_EMAILS.has((conCurrentUser?.email || '').toLowerCase()); }
 function salesMonthly(d) { return d.getDate() <= 7 ? [['samepage', 'Monthly same-page meeting with Travis']] : []; }
 function monthlyItems(d) {
@@ -368,6 +400,7 @@ function renderToday() {
         <div class="t" onclick="todoToggleOpen('${t.id}')" title="Tap to answer">${esc(t.text || '')}${t.dueDate ? `<span class="pill">${t.dueDate < today ? 'overdue ' : ''}${esc(t.dueDate)}</span>` : ''}</div>
         ${Array.isArray(t.details) && t.details.length ? `<div class="d">${t.details.map(l => esc(l)).join('<br>')}</div>` : ''}
         ${t.jobId && jobName(t.jobId) && !(t.text || '').includes(jobName(t.jobId)) ? `<div class="d" style="color:var(--amber)">${esc(jobName(t.jobId))}</div>` : ''}
+        ${t.source === 'jaxed' ? `<div class="d">🤖 Added by ${esc(t.createdByName || 'Jaxed')}</div>` : ''}
         ${_showAll && t.assigneeName ? `<div class="d">→ ${esc(t.assigneeName)}</div>` : ''}
         ${(() => { const rs = Array.isArray(t.replies) ? t.replies : []; const open = _openTodo.has(t.id);
           if (!open) return rs.length ? `<div class="d" style="cursor:pointer" onclick="todoToggleOpen('${t.id}')">💬 ${rs.length} note${rs.length === 1 ? '' : 's'} · tap to see or answer</div>` : '';
@@ -383,9 +416,10 @@ function renderToday() {
     return `<label class="chk${on ? ' done' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleCheck('${key}','${id}',this.checked)"><span>${esc(label)}</span></label>`; };
   const dow = now.getDay();
   const sales = isSalesRhythm();
-  const DAILY_L = sales ? SALES_DAILY : DAILY, WEEKLY_L = sales ? SALES_WEEKLY : WEEKLY;
+  const jtxd = isJTXDCompany();
+  const DAILY_L = !jtxd ? OTHER_DAILY : sales ? SALES_DAILY : DAILY, WEEKLY_L = !jtxd ? OTHER_WEEKLY : sales ? SALES_WEEKLY : WEEKLY;
   const weekly = WEEKLY_L.filter(w => w[0] <= Math.max(dow, 1) || dow === 0 || dow === 6);
-  const monthly = sales ? salesMonthly(now) : monthlyItems(now);
+  const monthly = !jtxd ? [] : sales ? salesMonthly(now) : monthlyItems(now);
   const doneDaily = DAILY_L.filter(([id]) => (_checks[p.day] || {})[id]).length;
   const others = allTeamMembers.filter(m => m.email).map(m => `<option value="${esc(m.email)}"${(m.email || '').toLowerCase() === (conCurrentUser.email || '').toLowerCase() ? ' selected' : ''}>${esc(m.name || m.email)}</option>`).join('');
   page.innerHTML = `

@@ -12,6 +12,9 @@ await env.withSecurityRulesDisabled(async (c) => {
   await d.doc('users/travis/pages/p1').set({ title: 'T', archived: false, blocks: [], agentId: 'life-ceo' });
   for (const s of ['pending', 'sending', 'done', 'failed', 'unsure']) await d.doc('users/jason/approvals/' + s).set({ status: s, kind: 'email', payload: { to: 'a@b.co' } });
   await d.doc('users/jason/jobs/j1').set({ status: 'running', title: 'x' }); await d.doc('users/jason/jobs/j2').set({ status: 'done', title: 'x' });
+  await d.doc('users/travis/agents/budget').set({ name: 'Budget', private: true }); await d.doc('users/travis/avatars/budget').set({ data: 'data:image/jpeg;base64,xx', at: 1 }); await d.doc('users/jason/avatars/a').set({ data: 'data:image/jpeg;base64,xx', at: 1 });
+  await d.doc('users/travis/agents/budget/messages/m1').set({ role: 'user', text: 'private' });
+  await d.doc('loginLinks/jm1').set({ uid: 'jason', companyId: 'acme' }); await d.doc('crewCompanies/jason').set({ companyId: 'acme', jmUid: 'jm1' });
   await d.doc('waitlist/w1').set({ name: 'A', email: 'a@b.co' });
 });
 const tok = (email) => ({ email, email_verified: true });
@@ -97,8 +100,20 @@ await t('jason continues a stopped job', assertSucceeds(J.doc('users/jason/jobs/
 await t('jason CANNOT rewrite a job', assertFails(J.doc('users/jason/jobs/j1').update({ status: 'stopped', cap: 9999 })));
 await t('jason CANNOT restart a finished job', assertFails(J.doc('users/jason/jobs/j2').update({ status: 'running' })));
 await t('travis (admin) CANNOT read jason jobs', assertFails(T.doc('users/jason/jobs/j1').get()));
+// ONE_LOGIN_V1: a session opened by the one sign-in has exactly the same walls as before.
+const one = (uid, email) => env.authenticatedContext(uid, { ...tok(email), firebase: { sign_in_provider: 'custom' } }).firestore();
+const JO = one('jason', 'jason@x.com'), TO = one('travis', 'travis@jtxdgroup.com');
+await t('one login: opens own crew and photos', assertSucceeds(Promise.all([JO.doc('users/jason/agents/a').get(), JO.doc('users/jason/avatars/a').get(), TO.doc('users/travis/agents/budget/messages/m1').get(), TO.doc('users/travis/avatars/budget').get()])));
+await t('one login: CANNOT read another private bot', assertFails(JO.doc('users/travis/agents/budget').get()));
+await t('one login: CANNOT read another private chat', assertFails(JO.collection('users/travis/agents/budget/messages').get()));
+await t('one login: CANNOT read another photo', assertFails(JO.doc('users/travis/avatars/budget').get()));
+await t('one login: admin CANNOT read a member photo', assertFails(TO.doc('users/jason/avatars/a').get()));
+await t('one login: CANNOT create an approval card', assertFails(JO.doc('users/jason/approvals/new').set({ status: 'approved' })));
+for (const [n, d] of [['member', JO], ['admin', TO], ['stranger', R], ['signed out', env.unauthenticatedContext().firestore()]]) for (const p of ['loginLinks/jm1', 'crewCompanies/jason']) {
+  await t(`${n} CANNOT read ${p}`, assertFails(d.doc(p).get())); await t(`${n} CANNOT change ${p}`, assertFails(d.doc(p).set({ uid: 'jason', companyId: 'other' }))); await t(`${n} CANNOT delete ${p}`, assertFails(d.doc(p).delete())); }
 await t('admin pauses jason', assertSucceeds(T.doc('members/jason@x.com').update({ status: 'paused' })));
 await t('jason paused now blocked', assertFails(J.doc('users/jason/agents/a').get()));
+await t('one login: paused (left the company) is blocked too', assertFails(JO.doc('users/jason/agents/a').get()));
 await t('admin CANNOT edit usage', assertFails(T.doc('members/new@x.com').update({ usage: {} })));
 await t('admin reads waitlist', assertSucceeds(T.collection('waitlist').get()));
 await t('jason CANNOT read waitlist', assertFails(J.collection('waitlist').get()));

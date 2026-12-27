@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>DayMetrix sign-in</title>
+<style>html,body{margin:0;background:transparent;color-scheme:dark}button{display:none;width:100%;box-sizing:border-box;background:#fff;color:#111;border:0;border-radius:999px;padding:14px 22px;font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;cursor:pointer}button:focus-visible{outline:3px solid #7aa7ff;outline-offset:-3px}</style>
+<script src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
+<script src="/__/firebase/10.14.1/firebase-auth-compat.js"></script></head>
+<body><button id="go">Sign in with Google</button>
+<script>
+// ONE_LOGIN_V1: Jaxed and DayMetrix sit on the same address but use two Firebase projects.
+// Jaxed loads this page in a frame to use the DayMetrix (JobsMetrix) sign-in that is already
+// in this browser. It answers only its own site. bridge.html?bye signs Jaxed out instead.
+(function () {
+  if (window.parent === window) { location.replace('/'); return; }
+  var tell = function (m) { window.parent.postMessage(Object.assign({ oneLogin: 1 }, m), location.origin); };
+  if (location.search === '?bye') {
+    fetch('/__/firebase/init.json').then(function (r) { return r.json(); }).then(function (c) {
+      var a = firebase.initializeApp(c).auth(); var off = a.onAuthStateChanged(function () { off(); a.signOut().then(function () { try { localStorage.removeItem('jxLogin'); } catch (e) {} tell({ bye: true }); }); });
+    }).catch(function () { tell({ bye: false }); });
+    return;
+  }
+  // The public web settings of the JobsMetrix project (same as app.js).
+  var auth = firebase.initializeApp({ apiKey: 'AIzaSyDoFC2N0rrgwO-vY8SCPb3J-jKgSLYn5BQ', authDomain: 'kytrac-72d91.firebaseapp.com', projectId: 'kytrac-72d91' }).auth();
+  if (window.ONE_LOGIN_TEST) window.ONE_LOGIN_TEST(auth, 'jm');
+  var go = document.getElementById('go'); go.style.display = 'block';
+  go.onclick = function () { var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    auth.signInWithPopup(p).catch(function (e) { if (!/popup-closed|cancelled-popup/.test(e.code)) tell({ error: e.message }); }); };
+  auth.onAuthStateChanged(function (u) { tell({ user: u ? { uid: u.uid, email: u.email, name: u.displayName || '' } : null }); });
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || e.source !== window.parent || !e.data || !e.data.ask) return;
+    var back = function (v) { tell({ n: e.data.n, value: v }); };
+    if (e.data.ask === 'token') { var u = auth.currentUser; u ? u.getIdToken().then(back, function () { back(null); }) : back(null); }
+    if (e.data.ask === 'signout') auth.signOut().then(function () { back(true); }, function () { back(false); });
+  });
+})();
+</script></body></html>

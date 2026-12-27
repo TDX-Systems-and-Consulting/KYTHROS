@@ -42,6 +42,9 @@ service cloud.firestore {
     // Server-only: Google tokens (encrypted), OAuth state.
     match /connectors/{uid} { allow read, write: if false; }
     match /oauthStates/{s} { allow read, write: if false; }
+    // ONE_LOGIN_V1, server-only: which Jaxed account a JobsMetrix login opens, and which company a Crew works for.
+    match /loginLinks/{jmUid} { allow read, write: if false; }
+    match /crewCompanies/{uid} { allow read, write: if false; }
 
     match /users/{uid} {
       allow read: if owner(uid);

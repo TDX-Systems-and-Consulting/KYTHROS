@@ -18,12 +18,15 @@ const files = require('./files');
 const { makePdf } = require('./pdf');
 const { JOB_TOOLS } = require('./jobs');
 const study = require('./study');
-const { JM_TOOLS, jmToolsFor } = require('./jobsmetrix');
+const login = require('./login'); // ONE_LOGIN_V1
+const { JM_TOOLS, jmToolsFor, runJmTool } = require('./jobsmetrix');
 const { DEV_TOOLS, devToolsFor, applyCode, applyUndo, JOBSMETRIX_GH_TOKEN } = require('./jmdev');
 const { PAGE_TOOLS, PAGE_TOOL_NAMES, runPageTool, promptLines } = require('./pages');
 const { DEFAULT_MODEL, settingsFor, shouldFallBack, costOf } = require('./models');
 const { canRun, recordUsage, emailOf, ADMIN_EMAILS, isAdminEmail, firstName: firstNameOf, GOOGLE_OAUTH_CLIENT_SECRET, TOKEN_KEY } = accounts;
 exports.provision = accounts.provision;
+exports.openJaxed = login.openJaxed;
+exports.connectJaxed = login.connectJaxed;
 exports.googleAuthUrl = accounts.googleAuthUrl;
 exports.googleCallback = accounts.googleCallback;
 exports.googleDisconnect = accounts.googleDisconnect;
@@ -270,6 +273,7 @@ exports.runRoutines = onSchedule(
   async () => {
     const now = Date.now();
     await renewCredits();
+    if (new Date(now).getMinutes() < 5) await login.sweepLeft().catch((e) => logger.error('left-company sweep', e.message)); // once an hour
     const users = await db.collection('users').get();
     for (const u of users.docs) {
       let ok = false;
@@ -350,7 +354,9 @@ async function generateReply(uid, aid, { routine }) {
     let who = (profSnap.data() || {}).firstName;
     if (!who) { try { who = firstNameOf((await admin.auth().getUser(uid)).displayName, email); } catch (_) { who = 'the user'; } }
     const googleOn = owner || (gSnap.exists && !!gSnap.data().connected);
-    const ctx = { uid, email, connected: googleOn, pages: new Map() };
+    // CREW_COMPANY_V1: the JobsMetrix company this Crew is connected to. If JobsMetrix can't be reached, the bot still answers.
+    const co = await login.crewCompany(uid).catch((e) => { logger.error('crew company', e.message); return null; });
+    const ctx = { uid, email, co, connected: googleOn, pages: new Map() };
     await agentRef.update({ typing: true, typingAt: Date.now() });
 
     try {
@@ -397,14 +403,14 @@ async function generateReply(uid, aid, { routine }) {
       const waiting = apprSnap.docs.map((d) => `- ${d.data().agentName}: ${d.data().action}`).join('\n');
 
       const gTools = googleToolsFor(aid, agent, googleOn);
-      const jmTools = agent.private ? [] : jmToolsFor(aid, email);
+      const jmTools = agent.private ? [] : jmToolsFor(aid, co);
       const sendTools = sendToolsFor(aid, agent, ctx);
       const devTools = agent.private ? [] : devToolsFor(aid, email);
       // Two parts: `system` rarely changes, so Claude can reuse it between calls at a tenth of the price; `live` is this minute.
       const system = `${U(PLATFORM_RULES, who)}
 
 Connected: ${gTools.length ? 'Google tools you have: ' + gTools.join(', ') + ` (${who}'s Gmail and calendars). ${sendTools.includes(SEND_EMAIL) ? `To send an email, make a card with send_email; it goes out only if ${who} approves.` : 'You can never send email.'}` : (googleOn ? 'no email or calendar tools in your lane.' : `Google is not connected yet; if a task needs email or calendar, tell ${who} to connect Google in Settings.`)}
-${jmTools.length ? `JobsMetrix (READ-ONLY): ${jmTools.join(', ')}. Use them for anything about jobs, crews, the sales pipeline (hipshots, verbal yes, signed), to-dos or Quick Capture. Never guess JobsMetrix numbers: look them up. You cannot change JobsMetrix; if ${who} wants something changed there, use request_approval to describe the exact change, or tell him where to do it.` : ''}
+${jmTools.length ? `JobsMetrix${co.name ? ` (${co.name})` : ''}: ${jmTools.join(', ')}. Everything is READ-ONLY except daymetrix_add_todo, which adds a to-do to ${who}'s own Morning Screen. Use them for anything about jobs, crews, the sales pipeline (hipshots, verbal yes, signed), to-dos or Quick Capture. Never guess JobsMetrix numbers: look them up. You cannot change anything else in JobsMetrix; if ${who} wants something changed there, use request_approval to describe the exact change, or tell him where to do it.` : ''}
 ${devTools.length ? `JobsMetrix BUILDER tools: ${devTools.join(', ')}. You can read, change and ship the JobsMetrix codebase; follow your role's rules for how.` : ''}
 Routines: you can set up, change, list and stop your own scheduled routines with routine_set / routine_list / routine_stop whenever ${who} asks for something to happen automatically. Offer one when a recurring job would clearly help.
 Not connected yet (say so plainly if a task needs them): bank accounts${owner && !jmTools.length ? ' and JobsMetrix' : ''}. You CAN search the web for current facts.
@@ -637,8 +643,12 @@ async function runTool(uid, aid, agent, use, ctx) {
     }
   }
   if (JM_TOOLS[use.name]) {
-    if (agent.private || !jmToolsFor(aid, ctx.email).includes(use.name)) return 'That tool is not in your lane.';
-    try { return await JM_TOOLS[use.name].run(input || {}); }
+    if (agent.private || !jmToolsFor(aid, ctx.co).includes(use.name)) return 'That tool is not in your lane.';
+    try {
+      const out = await runJmTool(use.name, input, ctx.co, agent.name);
+      if (use.name === 'daymetrix_add_todo') await audit(uid, { agent: aid, type: 'todo_added', detail: String(out).slice(0, 300) });
+      return out;
+    }
     catch (e) { logger.error('jobsmetrix tool failed', use.name, e.message); return `JobsMetrix ${use.name} failed: ${e.message}. Tell the user plainly.`; }
   }
   if (DEV_TOOLS[use.name]) {
