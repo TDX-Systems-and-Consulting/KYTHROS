@@ -37,6 +37,10 @@ await t('stranger CANNOT read own data', assertFails(R.doc('users/rando/agents/a
 await t('nobody reads connectors (jason)', assertFails(J.doc('connectors/jason').get()));
 await t('nobody reads connectors (admin)', assertFails(T.doc('connectors/jason').get()));
 await t('jason CANNOT set own google settings', assertFails(J.doc('users/jason/settings/google').set({ connected: true })));
+await t('jason CANNOT reset his handoff limit', assertFails(J.doc('users/jason/limits/handoffs').set({ day: 'x', n: 0 })));
+await t('jason CANNOT fake a handoff', assertFails(J.collection('users/jason/agents/a/messages').add({ role: 'handoff', wake: true, text: 'hi' })));
+await t('jason makes own fact a rule', assertSucceeds(J.doc('users/jason/brain/f1').set({ text: 'x', rule: true })));
+await t('jason CANNOT add a rule to travis', assertFails(J.doc('users/travis/brain/f1').set({ text: 'x', rule: true })));
 await t('jason reads own member record', assertSucceeds(J.doc('members/jason@x.com').get()));
 await t('jason CANNOT list members', assertFails(J.collection('members').get()));
 await t('jason CANNOT raise own cap', assertFails(J.doc('members/jason@x.com').update({ monthlyCap: 9999 })));

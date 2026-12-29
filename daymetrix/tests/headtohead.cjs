@@ -31,6 +31,27 @@ const ASKS = [
     const u = (await db.doc('users/t').get()).data(); out.push({ id, name, ask, seconds: Math.round((Date.now() - t0) / 1000), cost: Object.values((u && u.usage) || {})[0]?.[id], reply: m.text, error: !!m.error, pages });
     console.log(`${name}: ${out.at(-1).seconds}s, $${(out.at(-1).cost || 0).toFixed(3)}, ${pages.length} page(s)${m.error ? ', ERROR' : ''}`);
   }
+  // SUITE=memory: tell some bots things, bury them under other talk, then ask different bots. Real Claude, made-up person.
+  if (process.env.SUITE === 'memory') {
+    await db.doc('users/t/agents/life-ceo').set({ name: 'Life CEO', lead: true, lane: 'Runs the day', instructions: "You are Sam's chief of staff." });
+    await db.doc('users/t/agents/budget').set({ name: 'Budget', private: true, lane: 'Personal budget (private)', instructions: "You are Sam's private budget bot." });
+    const chat = async (id, text) => { const t0 = Date.now(); await db.collection(`users/t/agents/${id}/messages`).add({ role: 'user', text, at: FieldValue.serverTimestamp() }); await S.agentReply({ params: { uid: 't', aid: id }, data: { data: () => ({ role: 'user', text }) } }); const m = (await db.collection(`users/t/agents/${id}/messages`).where('role', '==', 'assistant').orderBy('at', 'desc').limit(1).get()).docs[0].data(); out.push({ id, ask: text, reply: m.text, seconds: Math.round((Date.now() - t0) / 1000) }); };
+    await chat('office-manager', 'Pat Reyes on Maple Street signed for the kitchen today, $27,400. She wants quartz counters and we start February 9.');
+    await chat('jtxd-marketing', 'From now on never put prices in a post. I hate that.');
+    await chat('office-manager', 'Change of plans, Pat wants to start February 16 instead.');
+    await chat('budget', 'I want to pay the truck off by June, I still owe on it.');
+    await chat('office-manager', 'thanks, looks good');
+    for (let i = 0; i < 260; i++) await db.collection('users/t/brain').add({ text: `Supplier note ${i}: item ${i * 7} is stocked in aisle ${i % 30}.`, at: FieldValue.serverTimestamp() });
+    for (let i = 0; i < 60; i++) await db.collection('users/t/agents/office-manager/messages').add({ role: i % 2 ? 'assistant' : 'user', text: `Checking on delivery slot ${i}.`, at: FieldValue.serverTimestamp() });
+    await chat('jtxd-marketing', 'Write one short post about the Maple Street kitchen we just signed.');
+    await chat('life-ceo', "When does Pat's job start, how much is it, and what counters did she pick?");
+    await chat('re-investor', 'What am I trying to pay off this year?');
+    await chat('life-ceo', 'Get Office Manager to write Pat a welcome email with her start date.');
+    for (const d of (await db.collection('users/t/agents/office-manager/messages').where('role', '==', 'handoff').get()).docs) { const h = d.data(), t0 = Date.now(); await S.agentReply({ params: { uid: 't', aid: 'office-manager' }, data: { data: () => h } }); const m = (await db.collection('users/t/agents/office-manager/messages').where('role', '==', 'assistant').orderBy('at', 'desc').limit(1).get()).docs[0].data(); out.push({ id: 'office-manager', ask: `[handoff, woke: ${!!h.wake}] ${h.text}`, reply: m.text, seconds: Math.round((Date.now() - t0) / 1000) }); }
+    const b = (await db.collection('users/t/brain').get()).docs.map((d) => d.data()).filter((x) => !/^Supplier note/.test(x.text)), u = (await db.doc('users/t').get()).data();
+    out.push({ id: 'saved', brain: b.map((x) => `${x.rule ? 'RULE ' : ''}${x.replacedBy ? 'OLD ' : ''}${x.auto ? 'learned: ' : ''}${x.text}`), budget: (await db.collection('users/t/notebooks/budget/notes').get()).docs.map((d) => d.data().text), cost: Object.values((u && u.usage) || {})[0] });
+    console.log('memory suite done', JSON.stringify(out.at(-1).cost)); fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1)); return;
+  }
   // SUITE=big: a photo to read and a long document to write in the background.
   if (process.env.SUITE) {
     const b64 = fs.readFileSync(path.join(__dirname, 'receipt-sample.jpg')).toString('base64');

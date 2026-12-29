@@ -442,12 +442,19 @@ function showCards() {
   wireCards($('sheetIn')); sheetIsCards = true;
 }
 $('addBtn').onclick = showCards;
+// MEMORY_V2: rules on top (every bot always follows them), then facts, with a search box.
 async function showBrain() {
-  const s = await db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(300).get();
+  const [r, s] = await Promise.all([db.collection(`users/${uid}/brain`).where('rule', '==', true).get(), db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1000).get()]);
+  const row = (d) => { const f = d.data(); return `<div class="fact" data-t="${esc(String(f.text || '').toLowerCase())}"><div>${esc(f.text)}<br><small>${esc(f.byName || '')}${f.auto ? ' · learned from chat' : ''} · ${when(f.at)}</small></div><span style="white-space:nowrap"><button data-pin="${d.id}" data-on="${f.rule ? 1 : ''}" title="${f.rule ? 'Make it an ordinary fact' : 'Make it a rule every bot always follows'}" aria-label="${f.rule ? 'Stop using as a rule' : 'Make it a rule'}" style="${f.rule ? '' : 'opacity:.4'}">📌</button> <button data-f="${d.id}" aria-label="Forget this">✕</button></span></div>`; };
+  const facts = s.docs.filter((d) => !d.data().rule && !d.data().replacedBy), rules = r.docs.filter((d) => !d.data().replacedBy);
   sheet(`<h2>Shared brain <button id="sheetClose" style="font-size:26px">×</button></h2>
-    <p style="color:var(--muted);font-size:14px;margin-top:0">What every non-private agent knows. Tap ✕ to forget a fact.</p>` +
-    (s.docs.map((d) => `<div class="fact"><div>${esc(d.data().text)}<br><small>${esc(d.data().byName || '')} · ${when(d.data().at)}</small></div><button data-f="${d.id}">✕</button></div>`).join('') || '<div class="empty">Empty.</div>'));
-  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); }));
+    <p style="color:var(--muted);font-size:14px;margin-top:0">What every non-private bot knows. 📌 makes something a rule every bot always follows. ✕ forgets it.</p>
+    <input id="factFind" placeholder="Search ${facts.length + rules.length} saved facts" aria-label="Search saved facts" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:#1e1e1e;color:inherit;border:1px solid #333;font-size:16px">
+    <h3 style="margin:16px 0 0">Rules</h3>${rules.map(row).join('') || '<div class="empty" style="padding:10px 0">No rules yet. Tell any bot "from now on, always…" or tap 📌 on a fact.</div>'}
+    <h3 style="margin:16px 0 0">Facts</h3>${facts.map(row).join('') || '<div class="empty">Empty.</div>'}`);
+  $('factFind').oninput = () => { const q = $('factFind').value.toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('.fact[data-t]').forEach((x) => (x.style.display = q.every((w) => x.dataset.t.includes(w)) ? '' : 'none')); };
+  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { try { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); } catch (_) { toast('Not removed. Check your connection and try again.'); } }));
+  document.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { try { await db.doc(`users/${uid}/brain/${b.dataset.pin}`).update({ rule: !b.dataset.on }); toast(b.dataset.on ? 'Back to an ordinary fact.' : 'Now a rule every bot follows.'); showBrain(); } catch (_) { toast('Not saved. Check your connection and try again.'); } }));
 }
 $('brainBtn').onclick = showBrain; $('brainLine').onclick = showBrain;
 // CREW_KNOWS_V1: shared brain gets an "add facts" box (one fact per line) so a

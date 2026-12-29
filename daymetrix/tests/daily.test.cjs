@@ -18,7 +18,7 @@ let claude = [], asked = [], sent = [], posts = [], gmailMode = 'ok', repo = {},
 const ok = (j, status = 200) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => j, text: async () => (typeof j === 'string' ? j : JSON.stringify(j)) });
 global.fetch = async (url, o = {}) => {
   url = String(url);
-  if (url.includes('api.anthropic.com')) { asked.push(JSON.parse(o.body)); const r = claude.shift(); if (!r) throw new Error('unexpected Claude call'); return r.status ? ok(r.body || 'nope', r.status) : ok({ usage: { input_tokens: 1000, output_tokens: 100 }, stop_reason: 'end_turn', ...r }); }
+  if (url.includes('api.anthropic.com')) { if ((JSON.parse(o.body).tool_choice || {}).name === 'save_memory') return ok({ usage: { input_tokens: 0, output_tokens: 0 }, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'l', name: 'save_memory', input: { facts: [] } }] }); asked.push(JSON.parse(o.body)); const r = claude.shift(); if (!r) throw new Error('unexpected Claude call'); return r.status ? ok(r.body || 'nope', r.status) : ok({ usage: { input_tokens: 1000, output_tokens: 100 }, stop_reason: 'end_turn', ...r }); }
   if (url.includes('metadata.google.internal') || url.includes('oauth2.googleapis.com')) return ok({ access_token: 'tok', expires_in: 3600 });
   if (url.includes('iamcredentials')) return ok({ signedJwt: 'j' });
   if (url.endsWith('/messages/send')) { if (gmailMode === 'drop') { sent.push('maybe'); throw new Error('socket hang up'); } if (gmailMode === 'refuse') return ok('bad recipient', 400); if (gmailMode === '500') return ok('oops', 503); sent.push(JSON.parse(o.body)); return ok({ id: 'g1' }); }
