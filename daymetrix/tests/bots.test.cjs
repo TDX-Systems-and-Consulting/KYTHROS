@@ -15,7 +15,7 @@ const F = path.join(__dirname, '../functions/');
 const server = require(F + 'index.js'), P = require(F + 'pages.js'), M = require(F + 'models.js');
 
 let calls = [], script = [];
-global.fetch = async (url, o) => { const body = JSON.parse(o.body); if ((body.tool_choice || {}).name === 'save_memory') return { ok: true, json: async () => ({ usage: { input_tokens: 0, output_tokens: 0 }, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'l', name: 'save_memory', input: { facts: [] } }] }) }; if (Array.isArray(body.system)) body.system = body.system.map((x) => x.text).join('\n\n'); calls.push(structuredClone(body)); const r = script.shift(); if (!r) throw new Error('unexpected Claude call');
+global.fetch = async (url, o) => { const body = JSON.parse(o.body); if ((body.tools || []).some((t) => t.name === 'save_memory')) return { ok: true, json: async () => ({ usage: { input_tokens: 0, output_tokens: 0 }, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'l', name: 'save_memory', input: { facts: [] } }] }) }; if (Array.isArray(body.system)) body.system = body.system.map((x) => x.text).join('\n\n'); calls.push(structuredClone(body)); const r = script.shift(); if (!r) throw new Error('unexpected Claude call');
   return r.status ? { ok: false, status: r.status, text: async () => 'nope' } : { ok: true, json: async () => ({ usage: { input_tokens: 1000, output_tokens: 100 }, stop_reason: 'end_turn', ...r }) }; };
 const say = (t) => ({ content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: t }] });
 const use = (name, input) => ({ stop_reason: 'tool_use', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'tool_use', id: 'u1', name, input }] });

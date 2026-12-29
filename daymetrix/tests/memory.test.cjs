@@ -17,7 +17,7 @@ const ok = (j) => ({ ok: true, status: 200, headers: { get: () => null }, json: 
 global.fetch = async (url, o = {}) => {
   if (!String(url).includes('api.anthropic.com')) throw new Error('unexpected ' + url);
   const b = JSON.parse(o.body), usage = { input_tokens: 1000, output_tokens: 50 };
-  if (b.tool_choice && b.tool_choice.name === 'save_memory') { learned.push(b); if (learnFails) throw new Error('down'); const f = facts; facts = []; return ok({ usage, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'l', name: 'save_memory', input: { facts: typeof f === 'function' ? f(b) : f } }] }); }
+  if ((b.tools || []).some((t) => t.name === 'save_memory')) { learned.push(b); if (learnFails) throw new Error('down'); const f = facts; facts = []; return ok({ usage, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'l', name: 'save_memory', input: { facts: typeof f === 'function' ? f(b) : f } }] }); }
   asked.push(b); const r = claude.shift(); return ok({ usage, stop_reason: 'end_turn', ...(typeof r === 'function' ? r(b) : r || say('ok')) });
 };
 const say = (t) => ({ content: [{ type: 'text', text: t }] });
