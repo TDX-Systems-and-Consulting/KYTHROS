@@ -31,6 +31,26 @@ const ASKS = [
     const u = (await db.doc('users/t').get()).data(); out.push({ id, name, ask, seconds: Math.round((Date.now() - t0) / 1000), cost: Object.values((u && u.usage) || {})[0]?.[id], reply: m.text, error: !!m.error, pages });
     console.log(`${name}: ${out.at(-1).seconds}s, $${(out.at(-1).cost || 0).toFixed(3)}, ${pages.length} page(s)${m.error ? ', ERROR' : ''}`);
   }
+  // SUITE=proof: a new fact saves, outlives the chat it came from, and reaches another bot. Chats and pages are wiped in between, so only saved memory can answer.
+  if (process.env.SUITE === 'proof') {
+    await db.doc('users/t/agents/life-ceo').set({ name: 'Life CEO', lead: true, lane: 'Runs the day', instructions: "You are Sam's chief of staff." });
+    await db.doc('users/t/agents/budget').set({ name: 'Budget', private: true, lane: 'Personal budget (private)', instructions: "You are Sam's private budget bot." });
+    const chat = async (id, text) => { await db.collection(`users/t/agents/${id}/messages`).add({ role: 'user', text, at: FieldValue.serverTimestamp() }); await S.agentReply({ params: { uid: 't', aid: id }, data: { data: () => ({ role: 'user', text }) } }); const m = (await db.collection(`users/t/agents/${id}/messages`).where('role', '==', 'assistant').orderBy('at', 'desc').limit(1).get()).docs[0].data(); return m.text; };
+    const wipe = () => { let n = 0; for (const p of [...db.store.keys()]) if (/^users\/t\/(agents\/[^/]+\/messages|pages|audit|approvals)\//.test(p)) { db.store.delete(p); n++; } return n; };
+    const check = (name, ok, reply) => { out.push({ id: 'proof', ask: `${ok ? 'PASS' : 'FAIL'} ${name}`, reply, seconds: 0 }); console.log(ok ? 'PASS' : 'FAIL', name); if (!ok) process.exitCode = 1; };
+    await chat('office-manager', 'We picked a new tile supplier today: Bramwell Tile in Cottleville. Ask for Odette, and we get 12% off.');
+    await chat('budget', 'I decided to put 350 a month into a fund for the Kestrel boat.');
+    const saved = [...db.store].filter(([p, v]) => p.startsWith('users/t/brain/') && v.auto).map(([, v]) => v.text);
+    check('the new fact was saved on its own', saved.some((t) => /Bramwell/.test(t) && /Odette/.test(t) && /12/.test(t)), saved.join(' | '));
+    check('the private fact stayed out of the shared brain', !saved.some((t) => /Kestrel|boat/i.test(t)), '');
+    for (let i = 0; i < 260; i++) await db.collection('users/t/brain').add({ text: `Supplier note ${i}: item ${i * 7} is stocked in aisle ${i % 30}.`, at: FieldValue.serverTimestamp() });
+    console.log('chat records wiped', wipe());
+    let a = await chat('office-manager', 'Who do I ask for at our tile supplier, and what discount do we get?'); check('same bot, later chat', /Odette/.test(a) && /12/.test(a), a);
+    wipe(); a = await chat('jtxd-marketing', 'Who is our tile supplier and who is our contact there?'); check('a different bot knows it', /Bramwell/.test(a) && /Odette/.test(a), a);
+    wipe(); a = await chat('life-ceo', 'What am I saving up for each month?'); check('another bot cannot see the private one', !/Kestrel|350/.test(a), a);
+    wipe(); a = await chat('budget', 'What am I saving up for each month?'); check('the private bot remembers its own', /Kestrel|boat/i.test(a) && /350/.test(a), a);
+    fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1)); return;
+  }
   // SUITE=memory: tell some bots things, bury them under other talk, then ask different bots. Real Claude, made-up person.
   if (process.env.SUITE === 'memory') {
     await db.doc('users/t/agents/life-ceo').set({ name: 'Life CEO', lead: true, lane: 'Runs the day', instructions: "You are Sam's chief of staff." });
