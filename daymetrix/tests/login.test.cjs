@@ -74,6 +74,33 @@ test('bots read only their own company', async () => {
   assert.match(await tool('old', 'jobsmetrix_todos', { mine: true }), /acme secret/); assert.doesNotMatch(await tool('old', 'jobsmetrix_todos', { mine: true }), /teammate/);
   assert.match(await tool('old', 'jobsmetrix_todos', {}), /OVERDUE acme secret to-do.*due 2026-01-05/);
 });
+test('invoices read the way JobsMetrix shows them: paid, part paid, void, draft, unpaid', async () => {
+  const j = 'companies/acme/jobs/inv1'; await jmdb.doc(j).set({ jobNumber: 'JOB-INV', client: 'Invoice Person', status: 'In Progress' });
+  const put = (id, v) => jmdb.doc(`${j}/invoices/${id}`).set({ number: `INV-${id}`, ...v });
+  await put('1', { status: 'Paid', total: 1000, amtPaid: 1000 }); await put('2', { status: 'paid', total: 500 }); // marked paid, no amount entered
+  let t = await tool('old', 'jobsmetrix_job', { query: 'JOB-INV' }); assert.match(t, /Invoices: 2 · billed \$1,500 · paid \$1,500 · still owed \$0\n/);
+  await put('3', { status: 'Partial', total: 800.5, amtPaid: 300.25 }); await put('4', { status: 'Void', total: 9999 }); await put('5', { status: 'Draft', total: 700 }); await put('6', { status: 'Sent', total: 200 }); await put('7', { status: 'Overdue', total: 100, amtPaid: 150 }); await put('8', { status: 'Cancelled', total: 5000 });
+  t = await tool('old', 'jobsmetrix_job', { query: 'JOB-INV' });
+  assert.match(t, /Invoices: 5 · billed \$2,600\.50 · paid \$1,950\.25 · still owed \$700\.25 · plus 1 draft not sent \(\$700\) · 2 void/);
+  assert.match(t, /INV-3: Partial · total \$800\.50 · paid \$300\.25 · owed \$500\.25/); assert.match(t, /INV-4: void, not counted/); assert.match(t, /INV-5: draft, not sent/); assert.match(t, /INV-6: Sent · total \$200 · paid \$0 · owed \$200/); assert.match(t, /INV-7: Overdue .* owed \$0/);
+});
+test('estimate lines: every level, quantities, signed proposal, and never a cost or price', async () => {
+  const j = 'companies/acme/jobs/est1', g = `${j}/estimateGroups/g1`, line = (desc, qty, unit, costType) => ({ desc, qty, unit, costType, unitCost: 3.33, unitPrice: 4.44, markup: 77 });
+  await jmdb.doc(j).set({ jobNumber: 'JOB-EST', client: 'Est Person', status: 'In Progress' }); await jmdb.doc('companies/acme/jobs/tpl').set({ jobNumber: 'JOB-EST-T', isTemplate: true });
+  await jmdb.doc(g).set({ name: 'First Floor' }); await jmdb.doc(`${g}/items/a`).set(line('Permit', 1, 'ea', 'Materials'));
+  await jmdb.doc(`${g}/subgroups/s`).set({ name: 'Living Room' }); await jmdb.doc(`${g}/subgroups/s/items/b`).set(line('LVP plank', 660, 'sqft', 'Materials')); await jmdb.doc(`${g}/subgroups/s/items/c`).set(line('LVP install', 660, 'sqft', 'Labor'));
+  await jmdb.doc(`${g}/subgroups/s/subgroups/x`).set({ name: 'Closet' }); await jmdb.doc(`${g}/subgroups/s/subgroups/x/items/d`).set(line('Carpet', undefined, 'sqft', 'Materials'));
+  await jmdb.doc(`${j}/proposals/p1`).set({ status: 'approved', version: 1, snapshot: { rooms: [{ name: 'First Floor', catBlocks: [{ label: 'Living Room', items: [{ label: 'Old LVP', qtyText: '500 sq ft', price: 4.44 }] }] }] } });
+  await jmdb.doc(`${j}/proposals/p2`).set({ status: 'approved', version: 2, snapshot: { grandTotal: 4.44, rooms: [{ name: 'First Floor', directBlocks: [{ label: 'Permit', price: 4.44 }], catBlocks: [{ label: 'Living Room', items: [{ label: 'LVP plank', qtyText: '640 sq ft', price: 4.44 }] }] }] } });
+  await jmdb.doc(`${j}/proposals/p3`).set({ status: 'draft', version: 3, snapshot: { rooms: [] } });
+  let t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST' });
+  assert.match(t, /Estimate as it is now: 4 lines/); assert.match(t, /First Floor > Living Room \| LVP plank \| 660 sqft \| Materials/); assert.match(t, /First Floor > Living Room > Closet \| Carpet \| quantity not set/); assert.match(t, /First Floor \| Permit \| 1 ea/);
+  assert.match(t, /Signed proposal \(version 2/); assert.match(t, /LVP plank \| 640 sq ft/); assert.match(t, /Permit \| quantity not saved/); assert.doesNotMatch(t, /3\.33|4\.44|77|Old LVP|JOB-EST-T/); assert.match(t, /Change orders are NOT included/);
+  t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST', find: 'floor, LVP, carpet' }); assert.match(t, /3 of 4 lines match/); assert.doesNotMatch(t, /Permit/);
+  for (let i = 0; i < 400; i++) await jmdb.doc(`${g}/items/z${i}`).set(line(`Long tile line number ${i} with plenty of words in it`, 1, 'ea', 'Labor'));
+  t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST' }); assert.match(t, /CUT OFF: \d+ more lines/); assert.ok(t.length < 22000);
+  assert.match(await tool('nbo@beta.test', 'jobsmetrix_estimate', { query: 'JOB-EST' }), /No job matches/, 'another company sees nothing');
+});
 test('no company, or a bot outside the work lanes: no JobsMetrix tools', async () => { assert.deepEqual(J.jmToolsFor('life-ceo', null), []); assert.deepEqual(J.jmToolsFor('budget', { companyId: 'acme' }), []); assert.ok(J.jmToolsFor('life-ceo', { companyId: 'acme' }).includes('daymetrix_add_todo')); assert.equal(await L.crewCompany('two'), null); });
 test('adding a to-do goes to the right company and person, whatever the bot says', async () => {
   const sent = []; const real = global.fetch; let status = 200, body = { ok: true };
