@@ -95,7 +95,11 @@ test('estimate lines: every level, quantities, signed proposal, and never a cost
   await jmdb.doc(`${j}/proposals/p3`).set({ status: 'draft', version: 3, snapshot: { rooms: [] } });
   let t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST' });
   assert.match(t, /Estimate as it is now: 4 lines/); assert.match(t, /First Floor > Living Room \| LVP plank \| 660 sqft \| Materials/); assert.match(t, /First Floor > Living Room > Closet \| Carpet \| quantity not set/); assert.match(t, /First Floor \| Permit \| 1 ea/);
-  assert.match(t, /Signed proposal \(version 2/); assert.match(t, /LVP plank \| 640 sq ft/); assert.match(t, /Permit \| quantity not saved/); assert.doesNotMatch(t, /3\.33|4\.44|77|Old LVP|JOB-EST-T/); assert.match(t, /Change orders are NOT included/);
+  assert.match(t, /Signed proposal \(version 2/); assert.match(t, /LVP plank \| 640 sq ft/); assert.match(t, /Permit \| quantity not saved/); assert.doesNotMatch(t, /3\.33|4\.44|77|Old LVP|JOB-EST-T/); assert.match(t, /change orders are NOT included/);
+  await jmdb.doc('companies/acme/jobs/est2').set({ jobNumber: 'JOB-OLD', client: 'Old Person', status: 'In Progress' }); await jmdb.doc('companies/acme/jobs/est2/estimateGroups/g').set({ name: 'Bath' });
+  await jmdb.doc('companies/acme/jobs/est2/estimateGroups/g/items/a').set(line('Flooring — LVP Labor x 1,150.5 sqft', 1, 'ea', 'Labor')); await jmdb.doc('companies/acme/jobs/est2/estimateGroups/g/items/b').set(line('LVP: 7"x48"x4.5mm/12mil', 660, 'ea', 'Materials'));
+  await jmdb.doc('companies/acme/jobs/est2/proposals/p').set({ status: 'pending', version: 1, snapshot: { rooms: [{ name: 'Bath', catBlocks: [{ label: 'x', items: [{ label: 'LVP', price: 9 }] }] }] } });
+  const o = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-OLD' }); assert.match(o, /1,150\.5 sq ft \(size is in the line's name; saved as 1 ea\)/); assert.match(o, /12mil \| 660 ea \|/); assert.match(o, /NOT marked approved.*saved no quantities/);
   t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST', find: 'floor, LVP, carpet' }); assert.match(t, /3 of 4 lines match/); assert.doesNotMatch(t, /Permit/);
   for (let i = 0; i < 400; i++) await jmdb.doc(`${g}/items/z${i}`).set(line(`Long tile line number ${i} with plenty of words in it`, 1, 'ea', 'Labor'));
   t = await tool('old', 'jobsmetrix_estimate', { query: 'JOB-EST' }); assert.match(t, /CUT OFF: \d+ more lines/); assert.ok(t.length < 22000);
