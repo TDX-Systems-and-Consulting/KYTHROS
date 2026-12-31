@@ -30,7 +30,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ONLY: ${{ contains(github.event.head_commit.message, '[only marketing]') && 'jtxd-marketing' || '' }}
           BOOK: ${{ contains(github.event.head_commit.message, 'book:Jeremiah') && 'Jeremiah' || contains(github.event.head_commit.message, 'book:James') && 'James' || '' }}
-          SUITE: ${{ contains(github.event.head_commit.message, '[study]') && 'study' || contains(github.event.head_commit.message, '[big]') && 'big' || contains(github.event.head_commit.message, '[memory]') && 'memory' || contains(github.event.head_commit.message, '[proof]') && 'proof' || contains(github.event.head_commit.message, '[daily]') && 'daily' || '' }}
+          SUITE: ${{ contains(github.event.head_commit.message, '[study]') && 'study' || contains(github.event.head_commit.message, '[big]') && 'big' || contains(github.event.head_commit.message, '[memory]') && 'memory' || contains(github.event.head_commit.message, '[proof]') && 'proof' || contains(github.event.head_commit.message, '[daily]') && 'daily' || contains(github.event.head_commit.message, '[page]') && 'page' || '' }}
       - if: "always() && !contains(github.event.head_commit.message, '[probe]')"
         run: echo "RESULT64 $(gzip -c headtohead.json | base64 -w0 | sed 's/.\{8000\}/&\nRESULT64 /g')"
         working-directory: daymetrix/tests
