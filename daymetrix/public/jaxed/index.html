@@ -494,6 +494,9 @@ function nextRun(sc, after) { const [hh, mm] = String(sc.time || '07:00').split(
 function schedText(sc) { const t = new Date(`2000-01-01T${sc.time}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (sc.monthDay) return `Monthly on the ${sc.monthDay} · ${t}`; const d = sc.days || []; const days = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DOW[x]).join(', '); return `${days} · ${t}`; }
 
 function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#262626;color:var(--text);padding:10px 16px;border-radius:14px;z-index:9;font-size:15px'; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
+// ROUTINE_DEEP_V1: same defaults as functions/models.js. The average compares only runs made the same way as the last one.
+const deepOn = (r) => (typeof r.deep === 'boolean' ? r.deep : r.agentId === 'life-ceo' || (r.agentId === 'bible-study' && /verse of the day|daily (bible |verse )?study|james method/i.test(r.name || '')));
+const runAvg = (r) => { const l = r.costs || [], last = l[l.length - 1], same = last ? l.filter((x) => !!x.deep === !!last.deep) : []; return same.length > 1 ? ` · average $${(same.reduce((t, x) => t + x.c, 0) / same.length).toFixed(2)} over ${same.length} runs` : ''; };
 async function showSettings() {
   const [rs, us, gs] = await Promise.all([db.collection(`users/${uid}/routines`).get(), db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/settings/google`).get()]);
   const gset = gs.data() || {};
@@ -522,7 +525,7 @@ async function showSettings() {
   <h2 style="font-size:17px">Routines</h2>
   ${routines.map((r) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
      <div><b>${esc(r.name)}</b><div class="k">${esc(name(r.agentId))} · ${esc(schedText(r.schedule))}${r.needs ? ' · needs ' + esc(r.needs) : ''}</div>
-     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div>${r.lastError ? `<div class="cardErr">Last run failed: ${esc(r.lastError)}</div>` : ''}</div>
+     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div>${r.lastCost ? `<div class="k">Last run $${r.lastCost.toFixed(2)}${runAvg(r)}</div>` : ''}${ownerAcct ? `<label class="k" style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox" data-deep="${r.id}" ${deepOn(r) ? 'checked' : ''} style="width:20px;height:20px"> Deeper thinking (better answers, costs more)</label>` : ''}${r.lastError ? `<div class="cardErr">Last run failed: ${esc(r.lastError)}</div>` : ''}</div>
      <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:6px">
      <button class="btn ${r.enabled ? 'ok' : ''}" data-r="${r.id}" ${r.needs ? 'disabled title="Needs a connection first"' : ''}>${r.enabled ? 'On' : 'Off'}</button>
      <button class="btn" data-run="${r.id}" title="Run now">▶</button></div></div></div>`).join('') || '<div class="empty">No routines yet.</div>'}
@@ -560,6 +563,10 @@ async function showSettings() {
     const r = routines.find((x) => x.id === i.dataset.t); const sc = { ...r.schedule, time: i.value };
     await db.doc(`users/${uid}/routines/${r.id}`).update({ schedule: sc, nextRunAt: nextRun(sc, Date.now()) });
     showSettings();
+  }));
+  document.querySelectorAll('[data-deep]').forEach((c) => (c.onchange = async () => {
+    try { await db.doc(`users/${uid}/routines/${c.dataset.deep}`).update({ deep: c.checked }); toast(c.checked ? 'Deeper thinking is on for the next run.' : 'Back to the standard AI for the next run.'); }
+    catch (_) { c.checked = !c.checked; toast('Not saved. Check your connection and try again.'); }
   }));
   document.querySelectorAll('[data-run]').forEach((b) => (b.onclick = async () => {
     await db.doc(`users/${uid}/routines/${b.dataset.run}`).update({ nextRunAt: Date.now() - 1000, enabled: true });

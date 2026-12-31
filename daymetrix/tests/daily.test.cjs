@@ -168,7 +168,7 @@ test('routines: run on time, once, record success and failure in plain words', a
   claude = [say('Nothing due.')]; await Promise.all([S.runRoutines(), S.runRoutines()]); assert.equal(claude.length, 0);
   let d = (await r.get()).data(); assert.ok(d.nextRunAt > Date.now()); assert.ok(d.lastOkAt); assert.equal(d.lastError, null);
   pushes.length = 0; await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, { status: 529 }, { status: 529 }]; await S.runRoutines();
-  d = (await r.get()).data(); assert.match(d.lastError, /"Bills check" routine didn't run. Claude is too busy/); assert.equal(pushes.length, 1);
+  d = (await r.get()).data(); assert.match(d.lastError, /Claude is too busy/); assert.equal(pushes.length, 0, 'one failed try is quiet'); assert.ok(d.nextRunAt > Date.now() && d.nextRunAt < Date.now() + 6 * 60000, 'and tried again in 5 minutes');
   await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, say('Back.')]; await S.runRoutines(); assert.equal((await r.get()).data().lastError, null, 'one busy moment is retried and never seen');
   await r.update({ enabled: false });
 });

@@ -14,7 +14,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
         working-directory: daymetrix/functions
-      - run: node --test tests/bots.test.cjs tests/daily.test.cjs tests/login.test.cjs tests/memory.test.cjs
+      - run: node --test tests/bots.test.cjs tests/daily.test.cjs tests/login.test.cjs tests/memory.test.cjs tests/finish.test.cjs
       - working-directory: daymetrix/tests
         run: |
           cp ../firestore.rules ./firestore.rules
