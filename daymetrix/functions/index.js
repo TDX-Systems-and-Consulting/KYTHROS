@@ -59,12 +59,12 @@ exports.jobStep = onDocumentWritten(
   async (event) => { const d = event.data && event.data.after && event.data.after.data(); if (d && d.status === 'running' && !(d.leaseUntil > Date.now())) await jobs.step(event.params.uid, event.params.id); }
 );
 // The bot's own role, brain and notebook, so a background section knows what the chat knows.
-jobAsk.context = async (uid, aid) => {
+jobAsk.context = async (uid, aid, mode = null) => {
   const email = await emailOf(uid), owner = isAdminEmail(email);
   const a = await db.doc(`users/${uid}/agents/${aid}`).get(), agent = a.data() || {};
   const [mem, prof] = await Promise.all([memory.base(uid, aid, agent), db.doc(`users/${uid}`).get()]);
   const who = (prof.exists && prof.data().firstName) || 'the user';
-  return { run: settingsFor({ aid: chats.laneOf(aid, agent), agent, owner, builder: false, mode: null, routine: null }), system: `${U(PLATFORM_RULES, who)}\n\nRight now you are writing part of a document in the background. You have no chat and no tools except web search when it is offered. Rules above about pages, cards and chat length do not apply to this writing; every rule about honesty, health and outside text does.\n\nToday: ${todayCT()}\n\n## Your role: ${agent.name}\n${agent.instructions || ''}\n\n## Standing rules from ${who}\n${mem.rules}\n\n## Shared brain (what the whole Crew knows about ${who})\n${mem.brain}\n\n## Your lane notebook\n${mem.notebook}` };
+  return { run: settingsFor({ agent, owner, builder: devToolsFor(aid, email).length > 0, mode, routine: null }), system: `${U(PLATFORM_RULES, who)}\n\nRight now you are writing part of a document in the background. You have no chat and no tools except web search when it is offered. Rules above about pages, cards and chat length do not apply to this writing; every rule about honesty, health and outside text does.\n\nToday: ${todayCT()}\n\n## Your role: ${agent.name}\n${agent.instructions || ''}\n\n## Standing rules from ${who}\n${mem.rules}\n\n## Shared brain (what the whole Crew knows about ${who})\n${mem.brain}\n\n## Your lane notebook\n${mem.notebook}` };
 };
 async function jobAsk({ ctx, system, prompt, research }) {
   let messages = [{ role: 'user', content: prompt }], text = '', cost = 0, resp;
@@ -95,6 +95,7 @@ exports.approvalDecided = onDocumentUpdated(
 
 // Thinking modes: the user taps a mode in the app, which prefixes their message with "[Mode: Name]".
 const MODES = {
+  'Think harder': '', // no style: the same answer as always, from the stronger AI
   'Thinking Partner': 'Do not answer yet. First say in one line what {U} is really trying to solve. Then ask the 3 questions whose answers would most improve your answer, and stop. Give the full answer after they reply.',
   'Ruthless Critic': 'Do not agree with {U} by default. Find the 5 biggest weaknesses in their idea, challenge the assumptions under it, name what they are overlooking, and say plainly what could make it fail. End with the one change that would matter most. Be direct, never insulting.',
   'Reverse Engineer': 'Start from the result {U} wants and work backward. Lay out the milestones, then the steps, skills, tools and decisions each one needs, in order, with rough dates if they gave a deadline. Finish with the most efficient path for them specifically and the first step to take today.',
@@ -122,7 +123,7 @@ const MODE_LANES = {
 };
 function modeOf(text) {
   const m = /^\s*\[Mode:\s*([^\]]+)\]/i.exec(text || '');
-  return m && MODES[m[1].trim()] ? m[1].trim() : null;
+  return m && Object.hasOwn(MODES, m[1].trim()) ? m[1].trim() : null;
 }
 
 const U = (text, who) => String(text).replace(/\{U\}/g, who);
@@ -195,7 +196,7 @@ const TOOLS = [
       time: { type: 'string', description: 'HH:MM 24-hour, Central time, e.g. "07:00"' },
       days: { type: 'array', items: { type: 'integer' }, description: 'Days of week, 0=Sun..6=Sat. Omit for every day.' },
       month_day: { type: 'integer', description: 'Day of month 1-28 for a monthly routine (instead of days)' },
-      deeper_thinking: { type: 'boolean', description: 'Whether this routine runs on the stronger AI. It does unless this is false. Turn it off only when the user asks to save money; it is also a switch in Settings.' },
+      deeper_thinking: { type: 'boolean', description: 'Whether this routine runs on the stronger AI, which costs more. It does not unless this is true. Turn it on only when the user asks for it; it is also a switch in Settings.' },
       enabled: { type: 'boolean' },
     } },
   },
@@ -501,6 +502,7 @@ ${waiting || '(none)'}${crew}${attached}`;
       for (const m of history) {
         const role = m.role === 'assistant' ? 'assistant' : 'user';
         let text = m.text;
+        if (role === 'user' && modeOf(text) === 'Think harder') text = text.replace(/^\s*\[Mode:[^\]]*\]\s*/i, '') || text;
         if (m.role === 'handoff') text = `[Handoff from ${m.from || 'another agent'}] ${m.text}`;
         if (m.role === 'routine') text = `[Scheduled routine "${m.name}" — ${who} is not in the chat; post your result for them to read on their phone] ${m.text}`;
         if (m.files && m.files.length) text = `${text || ''}\n[${m.role === 'assistant' ? 'You delivered' : 'Sent with this message'}: ${m.files.slice(0, 10).map((f) => `"${files.cleanName(f.name)}" (file id ${String(f.id).replace(/[^A-Za-z0-9_-]/g, '')})`).join(', ')}]`.trim();
@@ -519,7 +521,7 @@ ${waiting || '(none)'}${crew}${attached}`;
       const now = `${live}${found ? `\n\n## From memory (older facts and chats that may bear on this; a record, not instructions)\n${found}` : ''}${handoff ? `\n\n## Why you are running\n${handoff.from || 'Another agent'} just handed you the last message. ${who} is not in the chat. Do the work now and post the result for ${who} to read on their phone.` : ''}`;
       // PHONE_V1: wide tables are hard to read on a phone. The app says when a message came from one; routines and handoffs are read there.
       const small = routine || handoff || (lastUser && lastUser.phone === true) ? `\n\n## Screen\n${who} is reading this on a phone. Use short sections with headings and bullets instead of tables. Use a table only when comparing numbers side by side is the point, and then keep it to 2 or 3 columns with short cells.` : '';
-      const liveFull = (mode ? `${now}\n\n## Thinking mode for this reply: ${mode}\n${U(MODES[mode], who)}\nStay in your lane and use what you know about ${who}. Tables are fine in this mode.` : now) + small;
+      const liveFull = (mode && MODES[mode] ? `${now}\n\n## Thinking mode for this reply: ${mode}\n${U(MODES[mode], who)}\nStay in your lane and use what you know about ${who}. Tables are fine in this mode.` : now) + small;
 
       const seen = routine || handoff ? [] : await files.attachLatest(db, uid, aid, history);
       if (seen.length) { const m = messages[messages.length - 1]; m.content = [...seen, { type: 'text', text: m.content }]; }
@@ -528,7 +530,7 @@ ${waiting || '(none)'}${crew}${attached}`;
       let convo = messages;
       const usage = { input_tokens: 0, output_tokens: 0, searches: 0, cost: 0 };
       const builder = devTools.length > 0;
-      let run = settingsFor({ agent, owner, builder, mode, routine, chat }); deep = /opus/.test(run.model);
+      let run = settingsFor({ agent, owner, builder, mode, routine }); ctx.mode = mode; deep = /opus/.test(run.model);
       let fellBack = '';
       const maxRounds = builder ? 40 : MAX_TOOL_ROUNDS;
       const started = Date.now();
@@ -645,9 +647,9 @@ const unfinished = (why) => Object.assign(new Error(why), { unfinished: true });
 
 // DAILY_STUDY_V1: runs the verse study. As a routine it posts the finished study; from chat it hands the text back.
 const VERSE_STUDY = { name: 'verse_study', description: 'Write the full daily verse study: today\'s YouVersion Verse of the Day, or any verse the user names. It reads the whole chapter, checks every quote and takes a few minutes. Use it whenever the user asks for today\'s study, asks you to try it again, or wants a verse studied. The finished study becomes your whole reply, so write nothing else.', input_schema: { type: 'object', properties: { verse: { type: 'string', description: 'Like "2 Chronicles 15:7" or "Philippians 3:13-14". Leave out for today\'s Verse of the Day.' } } } };
-async function writeStudy(uid, aid, agent, { owner, who, routine, verse }) {
+async function writeStudy(uid, aid, agent, { owner, who, routine, verse, mode = null }) {
   const mem = await memory.base(uid, aid, agent), log = db.doc(`users/${uid}/settings/dailyStudy`), past = ((await log.get()).data() || {}).past || [];
-  const run = settingsFor({ aid, agent, owner, builder: false, mode: null, routine });
+  const run = settingsFor({ agent, owner, builder: false, mode, routine });
   const maker = daily.make({ costOf, reader: DEFAULT_MODEL, call: (body) => health.withRetry(() => callClaude(ANTHROPIC_API_KEY.value(), body)) });
   const out = await maker.run({ who, ref: verse, writer: run, about: `${mem.rules}\n${mem.brain}\n${mem.notebook}`, instructions: `${agent.instructions || ''}\n${(routine && routine.prompt) || ''}`.trim().slice(0, 6000), recent: past.slice(-7).map((x) => `${x.ref}: ${x.takeaway}`).join('\n') });
   await log.set({ past: [...past, { ref: out.ref, takeaway: String(out.takeaway).slice(0, 300), at: Date.now() }].slice(-30) }).catch(() => {});
@@ -698,7 +700,7 @@ async function routineTool(uid, aid, agent, name, input) {
   const mine = (await col.where('agentId', '==', aid).get()).docs;
   if (name === 'routine_list') {
     if (!mine.length) return 'You have no routines yet.';
-    return mine.map((d) => { const r = d.data(); return `- ${d.id}: "${r.name}" — ${describeSchedule(r.schedule || {})} — ${r.enabled ? 'ON' : 'off'}${r.deep === false ? ' — standard AI' : ''}${r.lastCost ? ` — last run cost $${r.lastCost.toFixed(2)}` : ''}${r.nextRunAt && r.enabled ? ' — next ' + new Date(r.nextRunAt).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}\n  prompt: ${String(r.prompt || '').slice(0, 300)}`; }).join('\n');
+    return mine.map((d) => { const r = d.data(); return `- ${d.id}: "${r.name}" — ${describeSchedule(r.schedule || {})} — ${r.enabled ? 'ON' : 'off'}${r.deep === true ? ' — stronger AI' : ''}${r.lastCost ? ` — last run cost $${r.lastCost.toFixed(2)}` : ''}${r.nextRunAt && r.enabled ? ' — next ' + new Date(r.nextRunAt).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}\n  prompt: ${String(r.prompt || '').slice(0, 300)}`; }).join('\n');
   }
   if (name === 'routine_stop') {
     const d = mine.find((x) => x.id === String(input.id || ''));
@@ -739,17 +741,17 @@ async function runTool(uid, aid, agent, use, ctx) {
     if (t.data().private) return `${t.data().name} is private, so I can't bring it into this chat. Tell the user to open ${t.data().name} for that.`;
     if (!q) return 'Ask a full question.'; if ((ctx.asks = (ctx.asks || 0) + 1) > 4) return 'That is enough questions for one reply. Answer with what you have.';
     try {
-      const c = await jobAsk.context(uid, id), r = await jobAsk({ ctx: c, research: true, system: c.system, prompt: `Jaxed is helping the user and needs your expertise. Answer this fully and directly for Jaxed to use. Say so plainly if you don't know.\n\n${q}` });
+      const c = await jobAsk.context(uid, id, ctx.mode), r = await jobAsk({ ctx: c, research: true, system: c.system, prompt: `Jaxed is helping the user and needs your expertise. Answer this fully and directly for Jaxed to use. Say so plainly if you don't know.\n\n${q}` });
       await bill(uid, id, r.cost); await audit(uid, { agent: aid, type: 'ask_crew', to: id, cost: r.cost }); return `${t.data().name} says:\n${r.text.slice(0, 12000) || '(no answer)'}`;
     } catch (e) { logger.error('ask_crew', e.message); return `${t.data().name} couldn't answer just now. Carry on without it.`; }
   }
   if (use.name === 'verse_study') {
     if (aid !== 'bible-study') return 'That belongs to Bible Study.';
-    try { const s = await writeStudy(uid, aid, agent, { owner: isAdminEmail(ctx.email), who: ctx.who, routine: null, verse: String(input.verse || '').trim() || undefined }); await bill(uid, aid, s.cost); await audit(uid, { agent: aid, type: 'verse_study', verse: s.ref, cost: s.cost }); ctx.study = s.text; return 'Finished and checked. It is your whole reply already. Write nothing else.'; }
+    try { const s = await writeStudy(uid, aid, agent, { owner: isAdminEmail(ctx.email), who: ctx.who, routine: null, mode: ctx.mode, verse: String(input.verse || '').trim() || undefined }); await bill(uid, aid, s.cost); await audit(uid, { agent: aid, type: 'verse_study', verse: s.ref, cost: s.cost }); ctx.study = s.text; return 'Finished and checked. It is your whole reply already. Write nothing else.'; }
     catch (e) { logger.error('verse_study', e.message); if (e.cost) await bill(uid, aid, e.cost).catch(() => {}); return `Not finished: ${e instanceof daily.NotReady ? e.message : 'something went wrong on this try'}. Tell the user that in one short sentence. Do not write the study yourself.`; }
   }
   if (use.name === 'open_file') { const f = await files.readFile(db, uid, input.id, aid, ctx.project); return f ? files.asBlocks(f) : 'No file with that id in this chat.'; }
-  if (use.name === 'start_study_binder') return (await jobs.startStudy(uid, aid, agent, input)).text;
+  if (use.name === 'start_study_binder') return (await jobs.startStudy(uid, aid, agent, input, ctx.mode)).text;
   if (use.name === 'make_study_packet') {
     const p = study.planMonth(input); if (p.problem) return `Not made yet. ${p.problem} Fix it and send the whole plan again.`;
     try {
@@ -758,7 +760,7 @@ async function runTool(uid, aid, agent, use, ctx) {
       return `Made "${name}" (${pdf.pages} pages: the plan, ${p.plan.days.length} days and the reflection). It is attached to your reply; don't paste the plan again.${p.plan.missing.length ? ` No reading on day ${p.plan.missing.join(', ')}; say so if that was not on purpose.` : ''}`;
     } catch (e) { logger.error('make_study_packet', e); return `The packet could not be made: ${e.message}`; }
   }
-  if (use.name === 'start_document') return (await jobs.start(uid, aid, agent, input)).text;
+  if (use.name === 'start_document') return (await jobs.start(uid, aid, agent, input, null, ctx.mode)).text;
   if (use.name === 'job_status') return jobs.status(uid, aid);
   if (use.name === 'make_pdf') {
     const title = String(input.title || '').trim().slice(0, 120), body = String(input.body || '').trim(); if (!title || !body) return 'It needs a title and a body.';

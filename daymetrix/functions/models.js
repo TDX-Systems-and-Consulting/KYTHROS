@@ -1,9 +1,8 @@
-// OPUS_THINKING_V1 (Travis 12/22/26): which Claude model each reply uses, how hard it
-// thinks, and what it costs. OPUS_CHAT_V1 (12/25/26): on the owner account every bot answers the
-// owner's own messages on Opus with adaptive thinking. ROUTINE_DEEP_V1 (12/31/26): each routine has its own
-// deeper-thinking switch (`deep`). STRONG_V1 (Travis 12/31/26): "my AI and bots need to use the stronger models", so on
-// his account everything he reads is written on Opus unless he switches a routine off himself.
-// Member accounts stay on the default model.
+// ON_DEMAND_V1 (Travis 1/1/27, replaces STRONG_V1): which Claude model each reply uses, how hard it thinks, and
+// what it costs. On the owner account, chats and bot replies run on Sonnet without extended thinking. A thinking
+// mode (the lightning button) moves that one reply, and any document or study it starts, to Opus with adaptive
+// thinking at high effort. A routine runs on Sonnet unless its own switch (`deep`) is on. The builder bot is always
+// on Opus. Member accounts stay on the default model.
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const OPUS = 'claude-opus-5-6';
 
@@ -14,15 +13,16 @@ const PRICES = {
 };
 const SEARCH_COST = 0.01;
 
+const DEEP = { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } };
+// Sonnet 5.5 thinks when no thinking setting is sent and refuses "disabled". This is its setting for no thinking up front.
+const QUICK = { thinking: { type: 'between_tools' } };
+
 // Returns { model, maxTokens, extra } where extra is merged into the API request.
-const deepOn = (r) => r.deep !== false;
-function settingsFor({ agent, owner, builder, mode, routine, chat }) {
-  if (builder) return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } } };
-  if (owner && (!routine || deepOn(routine))) {
-    // A thinking mode (the lightning button) asks for the deepest answer; so does a chat with Jaxed itself. The bots and routines stay quicker.
-    const effort = (mode || chat) && !routine ? 'high' : 'medium';
-    return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort } } };
-  }
+const deepOn = (r) => r.deep === true;
+function settingsFor({ agent, owner, builder, mode, routine }) {
+  if (builder || (owner && (routine ? deepOn(routine) : mode))) return { model: OPUS, maxTokens: 16000, extra: DEEP };
+  // The model saved on a bot is not used here, so an old setting can't quietly keep one on Opus.
+  if (owner) return { model: DEFAULT_MODEL, maxTokens: 16000, extra: QUICK };
   // A routine has nobody there to say "keep going", so it gets room to finish.
   return { model: (agent && agent.model) || DEFAULT_MODEL, maxTokens: Math.max((agent && agent.maxTokens) || 4000, routine ? 8000 : 0), extra: {} };
 }

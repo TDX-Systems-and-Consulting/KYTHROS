@@ -391,6 +391,7 @@ async function send() {
 }
 $('sendBtn').onclick = () => (window.stopNow && stopNow() ? 0 : send());
 const MODES_UI = [
+  ['Think harder', 'The stronger AI takes its time. No set style'],
   ['Thinking Partner', 'Asks you the 3 questions that matter before answering'],
   ['Ruthless Critic', 'Finds the 5 biggest weaknesses in your idea'],
   ['Reverse Engineer', 'Works backward from the result to today\'s first step'],
@@ -513,8 +514,8 @@ function nextRun(sc, after) { const [hh, mm] = String(sc.time || '07:00').split(
 function schedText(sc) { const t = new Date(`2000-01-01T${sc.time}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (sc.monthDay) return `Monthly on the ${sc.monthDay} · ${t}`; const d = sc.days || []; const days = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DOW[x]).join(', '); return `${days} · ${t}`; }
 
 function toast(t) { const was = document.querySelector('.toast'); if (was) was.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--field);color:var(--text);padding:10px 16px;border-radius:14px;border:1px solid var(--line);z-index:12;font-size:15px'; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
-// ROUTINE_DEEP_V1: on unless switched off, same as functions/models.js. The average compares only runs made the same way as the last one.
-const deepOn = (r) => r.deep !== false;
+// ROUTINE_DEEP_V1: off unless switched on, same as functions/models.js. The average compares only runs made the same way as the last one.
+const deepOn = (r) => r.deep === true;
 const runAvg = (r) => { const l = r.costs || [], last = l[l.length - 1], same = last ? l.filter((x) => !!x.deep === !!last.deep) : []; return same.length > 1 ? ` · average $${(same.reduce((t, x) => t + x.c, 0) / same.length).toFixed(2)} over ${same.length} runs` : ''; };
 async function showSettings() {
   const [rs, us, gs] = await Promise.all([db.collection(`users/${uid}/routines`).get(), db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/settings/google`).get()]);

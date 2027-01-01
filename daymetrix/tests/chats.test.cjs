@@ -29,7 +29,7 @@ test.beforeEach(async () => { db.store.clear(); plan = []; facts = []; titled = 
 test('a Jaxed chat answers live, is titled once, and keeps its draft clean', async () => {
   await chat('jx-1'); const seen = [], ref = A('jx-1'), up = ref.update; const m = await talk('jx-1', 'When does the Maple kitchen start?', [say('February 16. '.repeat(30))]);
   assert.equal(m.text.slice(0, 11), 'February 16'); assert.equal(asked[0].stream, true); const d = (await ref.get()).data(); assert.equal(d.title, 'Maple Kitchen Start'); assert.equal(d.draft, ''); assert.equal(d.typing, false);
-  await talk('jx-1', 'thanks a lot'); assert.equal(titled, 1); assert.match(sys(), /You are Jaxed: Sam's own AI, built by JTXD/); assert.match(sys(), /never deny a model's name/); assert.ok(tools().includes('ask_crew')); assert.match(asked[0].model, /opus/);
+  await talk('jx-1', 'thanks a lot'); assert.equal(titled, 1); assert.match(sys(), /You are Jaxed: Sam's own AI, built by JTXD/); assert.match(sys(), /never deny a model's name/); assert.ok(tools().includes('ask_crew')); assert.match(asked[0].model, /sonnet/); assert.deepEqual(asked[0].thinking, { type: 'between_tools' });
 });
 test('the live reader rebuilds tools, thinking and text exactly, and refuses a cut-off answer', async () => {
   const words = [], used = []; const r = await C.readStream(stream([{ type: 'thinking' }, { type: 'text', text: 'Héllo “there” ✓' }, { name: 'x', input: { a: 'é', n: [1, 2] } }], 'tool_use'), (t) => words.push(t), (t) => used.push(t));

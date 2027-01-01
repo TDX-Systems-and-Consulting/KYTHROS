@@ -26,8 +26,8 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
   const jobRef = (uid, id) => db.doc(`users/${uid}/jobs/${id}`);
 
   // STUDY_V1: a Bible study binder is a normal job whose sections are data for a fixed design
-  async function startStudy(uid, aid, agent, input) { const p = study.planBinder(input); if (p.problem) return { text: p.problem }; const r = await start(uid, aid, agent, { ...p, binder: true }, p.study); return r.id ? { ...r, text: `${r.text} It will be ${p.pages} pages.` } : r; }
-  async function start(uid, aid, agent, input, st) {
+  async function startStudy(uid, aid, agent, input, mode) { const p = study.planBinder(input); if (p.problem) return { text: p.problem }; const r = await start(uid, aid, agent, { ...p, binder: true }, p.study, mode); return r.id ? { ...r, text: `${r.text} It will be ${p.pages} pages.` } : r; }
+  async function start(uid, aid, agent, input, st, mode) {
     const sections = (Array.isArray(input.sections) ? input.sections : []).map((s) => ({ title: clip(s && s.title, 120), instructions: clip(s && s.instructions, 3000) })).filter((s) => s.title && s.instructions);
     const title = clip(input.title, 120), brief = clip(input.brief, 20000);
     if (!title || !brief) return { text: 'It needs a title and a brief.' };
@@ -36,7 +36,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     if (sections.length > MAX_SECTIONS) return { text: `${MAX_SECTIONS} sections at most. Combine some, or make two documents.` };
     const busy = (await db.collection(`users/${uid}/jobs`).where('status', '==', 'running').get()).docs.length;
     if (busy >= 3) return { text: 'Three documents are already being written. Wait for one to finish.' };
-    const ref = await db.collection(`users/${uid}/jobs`).add({ status: 'running', phase: 'write', title, subtitle: clip(input.subtitle, 200), brief, sections, total: sections.length, done: [], color: COLORS.includes(input.color) ? input.color : 'navy', binder: input.binder === true, research: input.research === true, ...(st ? { study: st } : {}), agentId: aid, agentName: agent.name || aid, cost: 0, tries: 0, leaseUntil: 0, at: FieldValue.serverTimestamp() });
+    const ref = await db.collection(`users/${uid}/jobs`).add({ status: 'running', phase: 'write', title, subtitle: clip(input.subtitle, 200), brief, sections, total: sections.length, done: [], color: COLORS.includes(input.color) ? input.color : 'navy', binder: input.binder === true, research: input.research === true, ...(st ? { study: st } : {}), ...(mode ? { mode } : {}), agentId: aid, agentName: agent.name || aid, cost: 0, tries: 0, leaseUntil: 0, at: FieldValue.serverTimestamp() });
     await audit(uid, { agent: aid, type: 'job_start', job: ref.id, title, sections: sections.length });
     return { id: ref.id, text: `Started "${title}" (${sections.length} sections). It is NOT finished; the PDF arrives in this chat on its own. A progress card with a Stop button is showing. Tell the user what it will contain and that they can close the app.` };
   }
@@ -83,7 +83,7 @@ function make({ db, FieldValue, audit, logger, saveFile, ask, bill, canRun, say,
     try {
       const ok = await canRun(uid); if (!ok.ok) throw Object.assign(new Error(ok.reason), { pause: true });
       const cap = j.cap || MAX_COST; if (j.cost > cap) throw Object.assign(new Error(`it reached the $${cap} spending limit I keep on one document. Continue allows another $${MAX_COST}.`), { pause: true, cap: cap + MAX_COST });
-      const ctx = await ask.context(uid, j.agentId);
+      const ctx = await ask.context(uid, j.agentId, j.mode || null);
       if (j.phase === 'write') {
         // FAST_V1: many sections at once, each writer picking up the next section as soon as it is free, instead of
         // small groups that wait for their slowest one. A tiny first call saves the shared prompt so all of them read it cheaply.

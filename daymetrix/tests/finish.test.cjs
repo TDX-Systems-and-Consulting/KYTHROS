@@ -39,13 +39,13 @@ const setup = async (agentId, name, x = {}) => R1.set({ agentId, name, prompt: '
 test.beforeEach(async () => { db.store.clear(); missing = []; votd = '2 Chronicles 15:7'; votdDay = null; claude = []; drafts = []; reviews = []; bodies = []; down = false;
   await db.doc('users/t').set({ firstName: 'Travis' }); for (const [id, x] of Object.entries({ 'bible-study': { name: 'Bible Study', private: true }, 'office-manager': { name: 'Office Manager' }, 'life-ceo': { name: 'Life CEO', lead: true } })) await db.doc(`users/t/agents/${id}`).set(x); });
 
-test('the study: one finished message, verses copied from the page, whole chapter and the one before read, on the stronger AI', async () => {
-  await setup('bible-study', 'Verse of the Day'); await S.runRoutines(); const m = await bot('bible-study'); assert.equal(m.length, 1);
+test('the study: one finished message, verses copied from the page, whole chapter and the one before read, on the stronger AI when switched on', async () => {
+  await setup('bible-study', 'Verse of the Day', { deep: true }); await S.runRoutines(); const m = await bot('bible-study'); assert.equal(m.length, 1);
   for (const [v, t] of Object.entries(V)) assert.ok(m[0].text.includes(`“${t}”`), v); assert.match(m[0].text, /Galatians 6:9:\*\* “/); assert.match(m[0].text, /For your team/);
   const w = bodies.find((b) => String(b.system).includes('daily Bible study')); assert.match(w.model, /opus/); assert.ok(w.output_config); assert.match(w.messages[0].content, /THE CHAPTER BEFORE \(2 Chronicles 14\)[\s\S]*Zerah[\s\S]*THE WHOLE CHAPTER \(2 Chronicles 15\)/);
   const d = await get(); assert.ok(d.lastCost > 0); assert.equal(d.costs.length, 1); assert.equal(d.costs[0].deep, true); assert.ok(d.nextRunAt > Date.now() + 60000); assert.equal(d.lastError, null);
 });
-test('switched off, the same study runs on the standard AI', async () => { await setup('bible-study', 'Verse of the Day', { deep: false }); await S.runRoutines(); assert.ok(bodies.every((b) => !/opus/.test(b.model))); assert.equal((await bot('bible-study')).length, 1); });
+test('not switched on, the same study runs on the standard AI', async () => { await setup('bible-study', 'Verse of the Day'); await S.runRoutines(); assert.ok(bodies.every((b) => !/opus/.test(b.model))); assert.equal((await bot('bible-study')).length, 1); });
 test('YouVersion a day behind: quiet, one short line on the third try, then the finished study', async () => {
   votdDay = 'January 1, 2020'; await setup('bible-study', 'Verse of the Day', { schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '00:01' } });
   await S.runRoutines(); assert.equal((await bot('bible-study')).length, 0); let d = await get(); assert.equal(d.tries, 1); assert.ok(d.nextRunAt < Date.now() + 6 * 60000);
@@ -72,11 +72,11 @@ test('asking in chat gets the same checked study as the whole reply', async () =
   await S.agentReply({ params: { uid: 't', aid: 'bible-study' }, data: { data: () => ({ role: 'user', text: 'x' }) } }); const m = await bot('bible-study'); assert.equal(m.length, 1); assert.match(m[0].text, /^# Verse of the Day/); assert.doesNotMatch(m[0].text, /Here you go/);
 });
 
-test('each routine has its own switch: the stronger AI unless turned off, never for a member account', async () => {
+test('each routine has its own switch: the standard AI unless turned on, never for a member account', async () => {
   const model = async () => bodies.filter((b) => b.tools && b.tools.length > 5).at(-1).model;
-  await setup('office-manager', 'Bills'); await S.runRoutines(); assert.match(await model(), /opus/); await due({ deep: false }); await S.runRoutines(); assert.match(await model(), /sonnet/); assert.deepEqual((await get()).costs.map((c) => c.deep), [true, false]);
-  await setup('life-ceo', 'Plan'); await S.runRoutines(); assert.match(await model(), /opus/); await due({ deep: false }); await S.runRoutines(); assert.match(await model(), /sonnet/);
-  const { settingsFor } = require(F + 'models.js'); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: false, routine: { deep: true } }).model, /sonnet/); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: true, routine: null }).model, /opus/);
+  await setup('office-manager', 'Bills'); await S.runRoutines(); assert.match(await model(), /sonnet/); await due({ deep: true }); await S.runRoutines(); assert.match(await model(), /opus/); assert.deepEqual((await get()).costs.map((c) => c.deep), [false, true]);
+  await setup('life-ceo', 'Plan'); await S.runRoutines(); assert.match(await model(), /sonnet/); await due({ deep: true }); await S.runRoutines(); assert.match(await model(), /opus/);
+  const { settingsFor } = require(F + 'models.js'); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: false, routine: { deep: true } }).model, /sonnet/); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: true, routine: null }).model, /sonnet/);
 });
 test('every bot can open a page, but never a link from an email, file or JobsMetrix', async () => { await setup('office-manager', 'Bills'); await S.runRoutines(); const w = bodies.at(-1).tools.find((t) => t.name === 'web_fetch'); assert.ok(w); assert.deepEqual(w.url_sources, { client_tool_results: { type: 'none' } }); });
 test('any routine: quiet retries, then one short line, then the real thing', async () => {
