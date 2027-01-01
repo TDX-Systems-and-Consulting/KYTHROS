@@ -1,10 +1,9 @@
-// What Claude's page reader returns for the study's sources. Prints shapes and short samples only.
-const pages = ['https://www.bible.com/verse-of-the-day', 'https://biblehub.com/2_chronicles/15-7.htm', 'https://biblehub.com/text/2_chronicles/15-7.htm', 'https://biblehub.com/2_corinthians/5-17.htm', 'https://biblehub.com/text/2_corinthians/5-17.htm', 'https://www.bible.com/bible/116/2CO.5.17.NLT', 'https://www.bible.com/bible/111/2CO.5.17.NIV'];
-(async () => { for (const url of pages) for (const cap of [6000]) {
-  const t0 = Date.now(), r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 300, tools: [{ type: 'web_fetch_20260309', name: 'web_fetch', max_uses: 1, max_content_tokens: cap, use_cache: false, allowed_callers: ['direct'] }], messages: [{ role: 'user', content: `Fetch this page, then reply with only the word done: ${url}` }] }) });
-  const j = await r.json(); if (!r.ok) { console.log('PROBE', url, r.status, JSON.stringify(j).slice(0, 400)); continue; }
-  const f = j.content.find((c) => c.type === 'web_fetch_tool_result'), src = f && f.content && f.content.content && f.content.content.source, t = (src && src.data) || '';
-  console.log('PROBE', url, Date.now() - t0, 'ms', JSON.stringify(j.usage), f ? (f.content.error_code || t.length) : 'no fetch', 'types', j.content.map((c) => c.type).join());
-  for (const k of ['New International Version', 'New Living Translation', 'King James Bible', 'English Standard Version', 'Strong', 'December 31', 'Dec 31', '2026']) { const i = t.indexOf(k); console.log('PROBE   ', k, i, i < 0 ? '' : JSON.stringify(t.slice(i, i + 170))); }
-  console.log('PROBE    head', JSON.stringify(t.slice(0, 700)));
-} })();
+// Does the real AI keep wide tables off a phone? Uses the real instructions from the code and made-up people.
+const fs = require('fs'), path = require('path'), at = (f) => fs.readFileSync(path.join(__dirname, '../functions', f), 'utf8');
+const persona = at('chats.js').match(/const PERSONA = `([\s\S]*?)`;/)[1].replace(/\{U\}/g, 'Sam'), screen = at('index.js').match(/`\\n\\n(## Screen\\n[\s\S]*?)` : ''/)[1].replace(/\\n/g, '\n').replace(/\$\{who\}/g, 'Sam');
+const asks = ['Here is my team: the office manager does invoices, deposits and payroll, reports to the project manager, starts January 4. The superintendent runs crews, inspections and punch lists, reports to the project manager, starts in March. The estimator does bids and takeoffs, reports to the owner, started last year. Lay out who owns what, who they report to and when they start.', 'Compare three sample bids for me: Bid A $12,400 in 3 weeks with a 1 year warranty, Bid B $10,900 in 5 weeks with 90 days, Bid C $14,200 in 2 weeks with 2 years. Which should I take?'];
+(async () => { let bad = 0; for (const phone of [true, false]) for (const [i, ask] of asks.entries()) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: 'claude-opus-5-6', max_tokens: 4000, system: persona + (phone ? '\n\n' + screen : ''), messages: [{ role: 'user', content: ask }] }) });
+  const j = await r.json(), t = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), heads = t.split('\n').filter((l, n, a) => /^\s*\|/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(a[n + 1] || '')), cols = heads.map((h) => h.trim().replace(/^\||\|$/g, '').split('|').length);
+  if (!r.ok || !t || (phone && cols.some((c) => c > 3))) bad++; console.log('PROBE', phone ? 'phone' : 'computer', i + 1, r.status, 'table columns:', cols.join() || 'no table', JSON.stringify(t.slice(0, 900)));
+} process.exit(bad ? 1 : 0); })();
