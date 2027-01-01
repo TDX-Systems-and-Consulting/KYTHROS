@@ -269,7 +269,7 @@ async function callClaude(apiKey, body, live) {
   let res;
   try { res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    headers: { 'x-api-key': apiKey, ...(live ? { 'accept-encoding': 'identity' } : {}), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify(live ? { ...body, stream: true } : body),
   }); } catch (e) { const err = new Error(`Could not reach Claude: ${e.message}`); err.network = true; throw err; }
   if (!res.ok) { const err = new Error(`Claude API ${res.status}: ${(await res.text()).slice(0, 300)}`); err.status = res.status; err.retryAfter = Number(res.headers && res.headers.get && res.headers.get('retry-after')) || 0; throw err; }

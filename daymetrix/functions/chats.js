@@ -45,7 +45,7 @@ async function readStream(res, onText, onTool) {
 }
 
 // Shows the answer on screen while it is written: at most about one save a second.
-function liveDraft(ref, { every = 900, before = () => '' } = {}) {
+function liveDraft(ref, { every = 600, before = () => '' } = {}) {
   let last = 0, timer = null, want = null, busy = Promise.resolve(), over = false;
   const flush = () => { timer = null; if (over || !want) return; const w = want; want = null; last = Date.now(); busy = busy.then(() => ref.update(w)).catch(() => {}); };
   const queue = (w) => { if (over) return; want = { ...want, ...w }; if (!timer) timer = setTimeout(flush, Math.max(0, every - (Date.now() - last))); };
