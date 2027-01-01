@@ -137,4 +137,6 @@
     newChat();
   };
   const screen0 = screen; screen = function (name) { screen0(name); if (name !== 'home') { document.body.classList.remove('in', 'nav'); side.classList.add('hidden'); scrim.classList.add('hidden'); pendingChat = null; projects = []; $('sList').innerHTML = ''; $('sFoot').innerHTML = ''; } };
+  // On a slow connection the account can be ready before this file is.
+  if (uid && !$('home').classList.contains('hidden')) enterHome();
 })();
