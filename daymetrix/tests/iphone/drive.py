@@ -1,5 +1,5 @@
 # Drives real Safari on an iPhone simulator with real taps, so the real keyboard opens.
-import sys,time,json
+import sys,time,json,subprocess,urllib.request
 from appium import webdriver
 from selenium.webdriver.remote.webelement import WebElement
 from appium.options.ios import XCUITestOptions
@@ -7,34 +7,38 @@ from appium.webdriver.client_config import AppiumClientConfig
 udid,old,new=sys.argv[1:4]; bad=0
 def ok(n,c,x=''):
     global bad; bad+=not c; print(('PASS ' if c else 'FAIL ')+n+('' if c else ' :: '+json.dumps(x)),flush=True)
-o=XCUITestOptions(); o.browser_name='Safari'; o.udid=udid
+o=XCUITestOptions(); o.bundle_id='com.apple.mobilesafari'; o.udid=udid
 for k,v in {'noReset':True,'connectHardwareKeyboard':False,'forceSimulatorSoftwareKeyboardPresence':True,'wdaLaunchTimeout':600000,'wdaConnectionTimeout':600000,'simulatorStartupTimeout':600000,'webviewConnectTimeout':90000,'newCommandTimeout':600,'showXcodeLog':False}.items(): o.set_capability(k,v)
 for n in range(3):
     try: d=webdriver.Remote(options=o,client_config=AppiumClientConfig(remote_server_addr='http://127.0.0.1:4723',timeout=900)); break
     except Exception as e: print('no session yet',str(e)[:200],flush=True); time.sleep(10)
 def el(q):
     e=d.find_element('css selector',q); return WebElement(d,next(iter(e.values()))) if isinstance(e,dict) else e
-js=d.execute_script; shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
+port=new
+def js(c): return json.loads(urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/_ask',data=c.encode()),timeout=40).read())
+ shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
 M="""const r=q=>{const e=[...document.querySelectorAll(q)].pop(),b=e&&e.getBoundingClientRect();return b?[Math.round(b.top),Math.round(b.bottom)]:null},v=visualViewport,m=document.querySelector('#msgs');
 return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
 def box(text=None):
-    # A finger tap on the message box itself, outside the page, so iOS opens its own keyboard.
-    web=d.current_context; d.switch_to.context('NATIVE_APP')
-    try:
-        e=None
-        for _ in range(4):
-            r=d.find_elements('-ios predicate string',"type == 'XCUIElementTypeTextView' AND visible == 1")
-            if r: e=r[-1]; break
-            time.sleep(2)
-        if e is None: print('no text box in',d.page_source[:6000],flush=True); raise RuntimeError('message box not found')
-        if isinstance(e,dict): e=WebElement(d,next(iter(e.values())))
-        if text: e.send_keys(text)
-        else: q=e.rect; d.execute_script('mobile: tap',{'x':q['x']+q['width']/2,'y':q['y']+q['height']/2})
-        time.sleep(3); print('keyboard up:',d.execute_script('mobile: isKeyboardShown'),flush=True)
-    finally: d.switch_to.context(web)
+    # A finger tap on the message box itself, so iOS opens its own keyboard.
+    e=None
+    for _ in range(4):
+        r=d.find_elements('-ios predicate string',"type == 'XCUIElementTypeTextView' AND visible == 1")
+        if r: e=r[-1]; break
+        time.sleep(2)
+    if e is None: print('no text box in',d.page_source[:9000],flush=True); raise RuntimeError('message box not found')
+    if isinstance(e,dict): e=WebElement(d,next(iter(e.values())))
+    if text: e.send_keys(text)
+    else: q=e.rect; d.execute_script('mobile: tap',{'x':q['x']+q['width']/2,'y':q['y']+q['height']/2})
+    time.sleep(3); print('keyboard up:',d.execute_script('mobile: isKeyboardShown'),flush=True)
 tap_box=box
-def openit(port):
-    d.get(f'http://127.0.0.1:{port}/jaxed/'); time.sleep(5); js("openThread('jx-1')"); time.sleep(3)
+def openit(p):
+    global port; port=p
+    for n in range(3):
+        subprocess.run(['xcrun','simctl','openurl',udid,f'http://127.0.0.1:{p}/jaxed/'],check=True); time.sleep(8)
+        if js('return location.port')==str(p): break
+        print('page not answering yet',flush=True)
+    js("openThread('jx-1')"); time.sleep(3)
 try:
     openit(old); tap_box(); shot('0_before_fix_keyboard'); print('before fix',json.dumps(js(M)),flush=True)
     openit(new); shot('1_end_of_chat'); js("document.querySelector('.tw.many').scrollIntoView()"); time.sleep(1); shot('2_tables')
