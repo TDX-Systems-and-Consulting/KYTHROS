@@ -16,7 +16,7 @@ def el(q):
     e=d.find_element('css selector',q); return WebElement(d,next(iter(e.values()))) if isinstance(e,dict) else e
 port=new
 def js(c): return json.loads(urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/_ask',data=c.encode()),timeout=40).read())
- shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
+shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
 M="""const r=q=>{const e=[...document.querySelectorAll(q)].pop(),b=e&&e.getBoundingClientRect();return b?[Math.round(b.top),Math.round(b.bottom)]:null},v=visualViewport,m=document.querySelector('#msgs');
 return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
 def box(text=None):
@@ -26,7 +26,11 @@ def box(text=None):
         r=d.find_elements('-ios predicate string',"type == 'XCUIElementTypeTextView' AND visible == 1")
         if r: e=r[-1]; break
         time.sleep(2)
-    if e is None: print('no text box in',d.page_source[:9000],flush=True); raise RuntimeError('message box not found')
+    if e is None and not text:
+        print('tapping by position',d.page_source[:5000],flush=True); b=js("const b=document.querySelector('#box').getBoundingClientRect();return[b.left+b.width/2,b.top+b.height/2]"); w=d.find_elements('class name','XCUIElementTypeWebView')[-1]
+        if isinstance(w,dict): w=WebElement(d,next(iter(w.values())))
+        d.execute_script('mobile: tap',{'x':b[0],'y':w.rect['y']+b[1]}); time.sleep(3); return
+    if e is None: d.execute_script('mobile: keys',{'keys':list(text)}); time.sleep(2); return
     if isinstance(e,dict): e=WebElement(d,next(iter(e.values())))
     if text: e.send_keys(text)
     else: q=e.rect; d.execute_script('mobile: tap',{'x':q['x']+q['width']/2,'y':q['y']+q['height']/2})
