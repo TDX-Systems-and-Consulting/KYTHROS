@@ -100,7 +100,7 @@ function cleanBlocks(raw) {
 // Private lanes stay private both ways: other agents can't see a private agent's pages, and a
 // private agent only works with its own. Layout changes: the agent that made it, or the lead.
 const canSee = (page, aid, agent) => page.agentId === aid || (!page.private && !agent.private);
-const canEdit = (page, aid, agent) => page.agentId === aid || (canSee(page, aid, agent) && !!agent.lead);
+const canEdit = (page, aid, agent) => page.agentId === aid || (canSee(page, aid, agent) && (!!agent.lead || agent.kind === 'chat'));
 
 function summary(page, dayDoc, allDoc) {
   const parts = [];

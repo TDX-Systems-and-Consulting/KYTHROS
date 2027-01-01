@@ -1,9 +1,9 @@
 // OPUS_THINKING_V1 (Travis 12/22/26): which Claude model each reply uses, how hard it
 // thinks, and what it costs. OPUS_CHAT_V1 (12/25/26): on the owner account every bot answers the
 // owner's own messages on Opus with adaptive thinking. ROUTINE_DEEP_V1 (12/31/26): each routine has its own
-// deeper-thinking switch (`deep`). Unset means on for Life CEO and the daily verse study, off for the rest.
+// deeper-thinking switch (`deep`). STRONG_V1 (Travis 12/31/26): "my AI and bots need to use the stronger models", so on
+// his account everything he reads is written on Opus unless he switches a routine off himself.
 // Member accounts stay on the default model.
-const { isDaily } = require('./daily');
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const OPUS = 'claude-opus-5-6';
 
@@ -15,12 +15,12 @@ const PRICES = {
 const SEARCH_COST = 0.01;
 
 // Returns { model, maxTokens, extra } where extra is merged into the API request.
-const deepOn = (r) => (typeof r.deep === 'boolean' ? r.deep : r.agentId === 'life-ceo' || isDaily(r));
-function settingsFor({ aid, agent, owner, builder, mode, routine }) {
+const deepOn = (r) => r.deep !== false;
+function settingsFor({ agent, owner, builder, mode, routine, chat }) {
   if (builder) return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } } };
-  if (owner && (routine ? deepOn({ ...routine, agentId: aid }) : aid === 'life-ceo' || !(agent && agent.model))) {
-    // A thinking mode (the lightning button) asks for the deepest answer; plain chat and routines stay quicker.
-    const effort = mode && !routine ? 'high' : 'medium';
+  if (owner && (!routine || deepOn(routine))) {
+    // A thinking mode (the lightning button) asks for the deepest answer; so does a chat with Jaxed itself. The bots and routines stay quicker.
+    const effort = (mode || chat) && !routine ? 'high' : 'medium';
     return { model: OPUS, maxTokens: 16000, extra: { thinking: { type: 'adaptive' }, output_config: { effort } } };
   }
   // A routine has nobody there to say "keep going", so it gets room to finish.

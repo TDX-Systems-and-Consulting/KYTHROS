@@ -168,15 +168,15 @@ test('routines: run on time, once, record success and failure in plain words', a
   claude = [say('Nothing due.')]; await Promise.all([S.runRoutines(), S.runRoutines()]); assert.equal(claude.length, 0);
   let d = (await r.get()).data(); assert.ok(d.nextRunAt > Date.now()); assert.ok(d.lastOkAt); assert.equal(d.lastError, null);
   pushes.length = 0; await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, { status: 529 }, { status: 529 }]; await S.runRoutines();
-  d = (await r.get()).data(); assert.match(d.lastError, /Claude is too busy/); assert.equal(pushes.length, 0, 'one failed try is quiet'); assert.ok(d.nextRunAt > Date.now() && d.nextRunAt < Date.now() + 6 * 60000, 'and tried again in 5 minutes');
+  d = (await r.get()).data(); assert.match(d.lastError, /AI service is too busy/); assert.equal(pushes.length, 0, 'one failed try is quiet'); assert.ok(d.nextRunAt > Date.now() && d.nextRunAt < Date.now() + 6 * 60000, 'and tried again in 5 minutes');
   await r.update({ nextRunAt: Date.now() - 1000 }); claude = [{ status: 529 }, say('Back.')]; await S.runRoutines(); assert.equal((await r.get()).data().lastError, null, 'one busy moment is retried and never seen');
   await r.update({ enabled: false });
 });
 test('credits: warns at $15 and $5 once each, says when they run out, recovers alone', async () => {
   const c = db.doc('users/t/settings/credits'); await c.set({ balance: 15.0001, spent: 0 }); pushes.length = 0;
   await talk('t', 'office-manager', 'x', [say('a')]); await talk('t', 'office-manager', 'x', [say('b')]);
-  assert.equal(pushes.filter((p) => p.title === 'Claude credits').length, 1); assert.match((await last('t', 'life-ceo')).text, /credit is left/);
-  await c.update({ balance: 5, spent: 0 }); await talk('t', 'office-manager', 'x', [say('c')]); assert.equal(pushes.filter((p) => p.title === 'Claude credits').length, 2);
+  assert.equal(pushes.filter((p) => p.title === 'AI credits').length, 1); assert.match((await last('t', 'life-ceo')).text, /credit is left/);
+  await c.update({ balance: 5, spent: 0 }); await talk('t', 'office-manager', 'x', [say('c')]); assert.equal(pushes.filter((p) => p.title === 'AI credits').length, 2);
   pushes.length = 0; const dead = { status: 400, body: '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}' };
   for (const a of ['office-manager', 'jtxd-marketing', 'life-ceo']) assert.match((await talk('t', a, 'x', [dead])).text, /credits have run out/);
   assert.equal(pushes.length, 1, 'one alert, not one per bot'); assert.equal((await c.get()).data().out, true);

@@ -55,7 +55,9 @@ service cloud.firestore {
       match /agents/{aid}/messages/{mid} {
         allow read: if owner(uid);
         allow create: if owner(uid) && request.resource.data.role == 'user';
-        allow update, delete: if false;
+        allow update: if false;
+        // JAXED_HOME_V1: the owner can delete one of their own Jaxed chats (ids start jx-). A bot's history stays.
+        allow delete: if owner(uid) && aid.matches('^jx-.+');
       }
       match /agents/{aid} {
         allow read, write: if owner(uid);
@@ -90,6 +92,14 @@ service cloud.firestore {
           && ((request.resource.data.status == 'stopped' && resource.data.status in ['running', 'paused'])
             || (request.resource.data.status == 'running' && resource.data.status in ['paused', 'stopped']));
         allow create, delete: if false;
+      }
+      // JAXED_HOME_V1: projects. A name, the owner's instructions for it, and whether its memory is kept separate.
+      match /projects/{pid} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.keys().hasOnly(['name', 'instructions', 'private', 'archived', 'at', 'updatedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && (!('instructions' in request.resource.data) || (request.resource.data.instructions is string && request.resource.data.instructions.size() <= 20000))
+          && (!('private' in request.resource.data) || request.resource.data.private is bool);
       }
       // Shared brain + notebooks: readable by the owner; agents write via server.
       match /brain/{fid} { allow read, create, update, delete: if owner(uid); }

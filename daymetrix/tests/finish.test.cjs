@@ -72,9 +72,9 @@ test('asking in chat gets the same checked study as the whole reply', async () =
   await S.agentReply({ params: { uid: 't', aid: 'bible-study' }, data: { data: () => ({ role: 'user', text: 'x' }) } }); const m = await bot('bible-study'); assert.equal(m.length, 1); assert.match(m[0].text, /^# Verse of the Day/); assert.doesNotMatch(m[0].text, /Here you go/);
 });
 
-test('each routine has its own switch: off by default, on when turned on, never for a member account', async () => {
+test('each routine has its own switch: the stronger AI unless turned off, never for a member account', async () => {
   const model = async () => bodies.filter((b) => b.tools && b.tools.length > 5).at(-1).model;
-  await setup('office-manager', 'Bills'); await S.runRoutines(); assert.match(await model(), /sonnet/); await due({ deep: true }); await S.runRoutines(); assert.match(await model(), /opus/); assert.deepEqual((await get()).costs.map((c) => c.deep), [false, true]);
+  await setup('office-manager', 'Bills'); await S.runRoutines(); assert.match(await model(), /opus/); await due({ deep: false }); await S.runRoutines(); assert.match(await model(), /sonnet/); assert.deepEqual((await get()).costs.map((c) => c.deep), [true, false]);
   await setup('life-ceo', 'Plan'); await S.runRoutines(); assert.match(await model(), /opus/); await due({ deep: false }); await S.runRoutines(); assert.match(await model(), /sonnet/);
   const { settingsFor } = require(F + 'models.js'); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: false, routine: { deep: true } }).model, /sonnet/); assert.match(settingsFor({ aid: 'office-manager', agent: {}, owner: true, routine: null }).model, /opus/);
 });

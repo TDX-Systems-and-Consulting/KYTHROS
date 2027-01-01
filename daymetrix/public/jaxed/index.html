@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#141414">
+<meta name="theme-color" content="#0a0e1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Jaxed">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/jaxed/icon-192.png">
 <title>Jaxed</title>
 <style>
-:root{--bg:#141414;--panel:#1d1d1d;--line:#2a2a2a;--text:#f2f2f2;--muted:#8d8d8d;--accent:#3b82f6;--danger:#ef5350;--ok:#22c55e;color-scheme:dark}
+:root{--bg:#0a0e1c;--panel:#131a30;--field:#1b2340;--line:#263055;--text:#f4f5fb;--muted:#98a2c3;--accent:#6a2cff;--hot:#ff8a1f;--danger:#ef5350;--ok:#22c55e;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -21,15 +21,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .hidden{display:none!important}
 /* top bar */
 .top{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px 4px}
-.circle{width:52px;height:52px;border-radius:50%;background:#2a2a2a;display:flex;align-items:center;justify-content:center;font-weight:600;color:#cfcfcf}
+.circle{width:52px;height:52px;border-radius:50%;background:var(--field);display:flex;align-items:center;justify-content:center;font-weight:600;color:#cfcfcf}
 .lead{text-align:center;cursor:pointer;position:relative}
 .lead .blob{width:112px;height:112px;margin:0 auto}.lead .av{justify-content:center}
 .lead .name{margin-top:8px;font-size:15px}
 .lead .dot{position:absolute;top:4px;right:calc(50% - 60px)}
 .lead .star{color:#fbbf24}.lead .av img{border-radius:32px!important}
-.cr{background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;width:100%;min-width:0}
+.cr{background:var(--field);color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;width:100%;min-width:0}
 .meRow{display:flex;gap:14px;align-items:center;padding:18px 20px 6px;margin-top:10px;border-top:1px solid var(--line);width:100%;text-align:left}.meRow .circle{width:44px;height:44px;flex:none}.meRow b{display:block;font-size:17px}.meRow small{color:var(--muted)}
-.pickRow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.pickRow img{width:52px;height:52px;border-radius:12px;flex:none}.pickRow .n{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.pickRow select{background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:9px;font:inherit;font-size:14px;max-width:52%}.pickRow select.none{color:#fbbf24}
+.pickRow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.pickRow img{width:52px;height:52px;border-radius:12px;flex:none}.pickRow .n{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.pickRow select{background:var(--field);color:var(--text);border:0;border-radius:8px;padding:9px;font:inherit;font-size:14px;max-width:52%}.pickRow select.none{color:#fbbf24}
 .brainline{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 2px;cursor:pointer}
 /* agent faces */
 .blob{position:relative;border-radius:46% 54% 50% 50%/52% 48% 52% 48%;display:flex;align-items:center;justify-content:center;gap:12%}
@@ -38,7 +38,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .list{padding:6px 0 110px}
 .group{color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:16px 22px 4px}
 .row{display:flex;gap:14px;align-items:center;padding:12px 20px;cursor:pointer}
-.row:active{background:#1b1b1b}
+.row:active{background:var(--panel)}
 .row .blob{width:56px;height:52px;flex:none}
 .row .meta{flex:1;min-width:0}
 .row .l1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -51,8 +51,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* bottom bar */
 .bottom{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
 .bottom .in{max-width:608px;margin:0 auto;display:flex;gap:10px}
-.sq{width:52px;height:52px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;font-size:22px;position:relative;flex:none}
-.search{flex:1;min-width:0;height:52px;border-radius:26px;background:#262626;border:0;color:var(--text);padding:0 20px;font:inherit;font-size:17px}
+.sq{width:52px;height:52px;border-radius:50%;background:var(--field);display:flex;align-items:center;justify-content:center;font-size:22px;position:relative;flex:none}
+.search{flex:1;min-width:0;height:52px;border-radius:26px;background:var(--field);border:0;color:var(--text);padding:0 20px;font:inherit;font-size:17px}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:1px 6px}
 /* thread */
 .thread{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -63,12 +63,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .m{max-width:86%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;font-size:16px}
 .m.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
 .m.assistant{align-self:flex-start;background:var(--panel);border-bottom-left-radius:6px}
-.m.handoff{align-self:center;background:transparent;border:1px dashed #3a3a3a;color:#bdbdbd;font-size:14px;max-width:92%}
+.m.handoff{align-self:center;background:transparent;border:1px dashed var(--line);color:#bdbdbd;font-size:14px;max-width:92%}
 .m.err{border:1px solid var(--danger)}
 .typing{color:var(--muted);font-size:14px;padding:0 4px}
 .compose{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
-.modeBtn{flex:none;width:44px;height:44px;border-radius:50%;background:#262626;border:0;color:#fde047;font-size:19px;cursor:pointer}.modeItem{display:block;width:100%;text-align:left;background:#1c1c20;border:1px solid #2c2c32;border-radius:14px;padding:12px 14px;margin:0 0 8px;color:var(--text);font:inherit;cursor:pointer}.modeItem small{display:block;color:var(--muted);margin-top:2px}
-.compose textarea{flex:1;resize:none;max-height:140px;min-height:44px;border-radius:22px;background:#262626;border:0;color:var(--text);padding:11px 16px;font:inherit}
+.modeBtn{flex:none;width:44px;height:44px;border-radius:50%;background:var(--field);border:0;color:#fde047;font-size:19px;cursor:pointer}.modeItem{display:block;width:100%;text-align:left;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 8px;color:var(--text);font:inherit;cursor:pointer}.modeItem small{display:block;color:var(--muted);margin-top:2px}
+.compose textarea{flex:1;resize:none;max-height:140px;min-height:44px;border-radius:22px;background:var(--field);border:0;color:var(--text);padding:11px 16px;font:inherit}
 .send{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;font-size:20px;flex:none}
 /* sheets */
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:6;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 10px) 16px 40px}
@@ -80,7 +80,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.btn:disabled{opacity:.5}
 .card pre{max-height:46vh;overflow:auto;overflow-wrap:anywhere}.card pre.code{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}.card .add{color:#86efac}.card .del{color:#fca5a5}.cardErr{color:#fbbf24;font-size:14px;margin-top:8px}.msgs .appr{border:1px solid #3b4a6b;align-self:stretch;margin:0}
 .credit{display:block;width:calc(100% - 32px);margin:10px 16px 0;padding:11px 14px;border-radius:12px;background:#3a2c0c;color:#fcd34d;font-size:14px;text-align:left}.credit.out{background:#4a1717;color:#fecaca}
-.btn{padding:9px 16px;border-radius:10px;background:#2c2c2c;font-weight:600}
+.btn{padding:9px 16px;border-radius:10px;background:var(--field);font-weight:600}
 .btn.ok{background:var(--ok);color:#06210f}.btn.no{background:#3a1f1f;color:#ffb4b4}
 .fact{display:flex;gap:10px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .fact small{color:var(--muted)}
@@ -103,7 +103,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   .bottom .in{max-width:1100px}
   .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));column-gap:12px;padding-left:20px;padding-right:20px}
   .list .meRow,.list .empty,.list .group{grid-column:1/-1}
-  .row{border-radius:14px}.row:hover{background:#1b1b1b}
+  .row{border-radius:14px}.row:hover{background:var(--panel)}
   .sheet .in{max-width:1000px}
 }
 </style>
@@ -115,7 +115,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <div id="login" class="login hidden">
     <div class="av" style="display:flex;justify-content:center"><script>document.write('<img src="/jaxed/icon-512.png" width="120" height="120" alt="" style="border-radius:28px">')</script></div>
     <h1>Jaxed</h1>
-    <p>Meet the Jaxed Crew, run by your Life CEO.</p>
+    <p>Your business, your memory, your AI.</p>
     <div id="signBox">
       <iframe id="bridge" title="Sign in with Google" style="border:0;width:260px;height:52px;display:block;margin:0 auto;color-scheme:dark"></iframe>
       <p class="k">Use the Google login you use for DayMetrix and JobsMetrix.</p>
@@ -152,7 +152,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="bottom"><div class="in">
       <button class="sq" id="brainBtn" title="Shared brain">🧠</button>
       <button class="sq" id="pagesBtn" title="Pages your Crew built" aria-label="Pages">📊</button>
-      <button class="sq" id="buildBtn" title="Build requests for Claude">🛠</button>
+      <button class="sq" id="buildBtn" title="Build requests">🛠</button>
       <input class="search" id="search" placeholder="Search" autocomplete="off">
     </div></div>
   </div>
@@ -268,7 +268,7 @@ async function openCrew(u) {
   $('me').textContent = (u.displayName || 'TD').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   keep(db.collection(`users/${uid}/agents`).onSnapshot((s) => {
     agents = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => !a.archived);
-    renderHome();
+    renderHome(); if (window.drawSide) drawSide();
   }, (e) => { $('list').innerHTML = `<div class="empty">You don't have access yet. (${esc(e.code)})</div>`; }));
   keep(db.collection(`users/${uid}/jobs`).where('status', 'in', ['running', 'paused']).onSnapshot((s) => { jobList = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (openId && redrawThread) redrawThread(); }, () => {}));
   keep(db.collection(`users/${uid}/avatars`).onSnapshot((s) => {
@@ -282,13 +282,15 @@ async function openCrew(u) {
     $('apprBadge').textContent = n; $('apprBadge').classList.toggle('hidden', !n);
     if (sheetIsCards && !$('sheet').classList.contains('hidden')) showCards();
     if (openId && redrawThread) redrawThread();
+    if (window.drawSide) drawSide();
   }));
+  if (window.enterHome) enterHome();
   if (isAdmin) keep(db.doc(`users/${uid}/settings/credits`).onSnapshot((s) => {
     credits = s.exists ? s.data() : null;
     const left = credits && credits.balance != null ? Math.max(0, credits.balance - (credits.spent || 0)) : null, b = $('creditBar');
     const out = !!(credits && credits.out), low = left != null && left <= 15;
     b.classList.toggle('hidden', !out && !low); b.classList.toggle('out', out);
-    b.textContent = out ? 'Claude API credits have run out. The Crew can\'t answer until you add more.' : `About $${(left || 0).toFixed(2)} of Claude credit left. The Crew stops at zero.`;
+    b.textContent = out ? 'AI credits have run out. Jaxed can\'t answer until you add more.' : `About $${(left || 0).toFixed(2)} of AI credit left. Jaxed stops at zero.`;
     b.onclick = showSettings;
   }, () => {}));
   keep(db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1).onSnapshot((s) => {
@@ -307,12 +309,12 @@ function meRow() {
 }
 function renderHome() {
   const q = $('search').value.trim().toLowerCase();
-  const lead = agents.find((a) => a.lead) || agents[0];
+  const bots = agents.filter((a) => a.kind !== 'chat'), lead = bots.find((a) => a.lead) || bots[0];
   $('leadBox').innerHTML = lead ? `${face(lead, 132)}<div class="name"><span class="star" aria-label="Pinned">★</span> <b>${esc(lead.name)}</b> · Daily Driver</div>${lead.unread ? '<span class="udot dot"></span>' : ''}` : '';
   $('leadBox').onclick = () => lead && openThread(lead.id);
-  const rest = agents.filter((a) => a !== lead && !a.hidden && (!q || (a.name + ' ' + (a.lastText || '')).toLowerCase().includes(q)));
+  const rest = bots.filter((a) => a !== lead && !a.hidden && (!q || (a.name + ' ' + (a.lastText || '')).toLowerCase().includes(q)));
   rest.sort((a, b) => crewPos(a) - crewPos(b) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
-  if (!agents.length) { $('list').innerHTML = '<div class="empty">No agents yet. Your Crew is being set up.</div>'; return; }
+  if (!bots.length) { $('list').innerHTML = '<div class="empty">No agents yet. Your Crew is being set up.</div>'; return; }
   $('list').innerHTML = rest.map((a) => `
     <div class="row" data-id="${esc(a.id)}">
       ${face(a, 58)}
@@ -327,18 +329,21 @@ function renderHome() {
 $('search').oninput = renderHome;
 
 function openThread(id) {
-  const a = agents.find((x) => x.id === id); if (!a) return;
+  const a = agents.find((x) => x.id === id) || (window.pendingChat && pendingChat.id === id && pendingChat); if (!a) return;
   if (openId !== id) clearPicked();
   openId = id;
   $('thread').classList.remove('hidden');
   $('tBlob').innerHTML = face(a, 42);
-  $('tName').textContent = a.name;
-  $('tSub').textContent = (a.private ? '🔒 Private · ' : '') + (a.lane || '');
-  db.doc(`users/${uid}/agents/${id}`).update({ unread: 0, handoff: false }).catch(() => {});
+  const jx = a.kind === 'chat';
+  $('tName').textContent = jx ? a.title || 'New chat' : a.name;
+  $('tSub').textContent = jx ? (window.projectName ? projectName(a.project) : '') : (a.private ? '🔒 Private · ' : '') + (a.lane || '');
+  $('thread').classList.toggle('jxchat', jx);
+  if (!a.pending) db.doc(`users/${uid}/agents/${id}`).update({ unread: 0, handoff: false }).catch(() => {});
   if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent();
-  let typing = false, list = [];
+  let typing = false, list = [], draft = '', doing = '';
   const draw = () => {
     // WELCOME_V1 (Travis 12/17/26): a new bot greets you and shows what to ask, instead of a blank screen.
+    const box0 = $('msgs'), stuck = box0.scrollHeight - box0.scrollTop - box0.clientHeight < 140 || !box0.dataset.for || box0.dataset.for !== id, was = box0.scrollTop; box0.dataset.for = id;
     const starters = (Array.isArray(a.starters) && a.starters.length ? a.starters : [
       'What can you do for me? Give me 5 examples in your lane.',
       'Set up a routine for me: what should you do for me automatically each week?',
@@ -347,26 +352,28 @@ function openThread(id) {
     const who = ((auth.currentUser && auth.currentUser.displayName) || '').split(' ')[0];
     const welcome = `<div class="m assistant">Hi${who ? ' ' + esc(who) : ''}, I'm <b>${esc(a.name)}</b>. ${esc(a.lane || '')}${a.lane && !/[.!?]$/.test(a.lane) ? '.' : ''}<br><br>Ask me anything in my lane, or tell me something to do on a schedule ("every Monday at 8, send me…") and I'll set it up.</div>
       <div class="starters">${starters.map((t) => `<button class="starter" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
-    $('msgs').innerHTML = (list.length ? '' : welcome) + list.map((m) =>
+    $('msgs').innerHTML = (list.length ? '' : jx && window.startView ? startView(a) : welcome) + list.map((m) =>
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
         : `${m.role === 'user' ? fileChips(m) : ''}${m.text ? `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>` : ''}${m.role === 'assistant' ? pageButtons(m) + fileChips(m) : ''}`).join('')
-      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + jobCards(id) + (typing ? '<div class="typing">Working on it…</div>' : '');
+      + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + jobCards(id) + (typing ? (draft ? `<div class="m assistant draft">${rich(draft)}</div>` : '') + `<div class="typing"><i></i>${esc(doing || (draft ? 'Writing' : 'Thinking'))}…</div>` : '');
     wireCards($('msgs')); wireFiles($('msgs'));
-    $('msgs').scrollTop = 1e9;
+    $('msgs').scrollTop = !list.length && jx ? 0 : stuck ? 1e9 : was;
+    if (!list.length && jx && window.wireStart) wireStart(a);
     document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
     document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
   };
   redrawThread = draw;
   unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
-  unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { typing = isTyping(s.data() || {}); draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
-  setTimeout(() => $('box').focus(), 50);
+  unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { const x = s.data() || {}; typing = isTyping(x); draft = typing ? x.draft || '' : ''; doing = typing ? x.doing || '' : ''; if (jx) $('tName').textContent = x.title || a.title || 'New chat'; draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
+  if (!jx || matchMedia('(hover:hover)').matches) setTimeout(() => $('box').focus(), 50);
 }
 $('back').onclick = () => { $('thread').classList.add('hidden'); openId = null; if (unsubMsgs) unsubMsgs(); if (unsubAgent) unsubAgent(); };
 let sending = false;
 async function send() {
   const t = $('box').value.trim(), to = openId; if ((!t && !hasPicked()) || !to || sending) return;
+  if (window.pendingChat && pendingChat.id === to) { try { await startChat(t); } catch (e) { toast('That chat didn\'t start. Check your connection and try again.'); return; } }
   let files = [];
   if (hasPicked()) {
     sending = true; $('sendBtn').disabled = true; toast('Sending…');
@@ -449,7 +456,7 @@ async function showBrain() {
   const facts = s.docs.filter((d) => !d.data().rule && !d.data().replacedBy), rules = r.docs.filter((d) => !d.data().replacedBy);
   sheet(`<h2>Shared brain <button id="sheetClose" style="font-size:26px">×</button></h2>
     <p style="color:var(--muted);font-size:14px;margin-top:0">What every non-private bot knows. 📌 makes something a rule every bot always follows. ✕ forgets it.</p>
-    <input id="factFind" placeholder="Search ${facts.length + rules.length} saved facts" aria-label="Search saved facts" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:#1e1e1e;color:inherit;border:1px solid #333;font-size:16px">
+    <input id="factFind" placeholder="Search ${facts.length + rules.length} saved facts" aria-label="Search saved facts" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:var(--field);color:inherit;border:1px solid var(--line);font-size:16px">
     <h3 style="margin:16px 0 0">Rules</h3>${rules.map(row).join('') || '<div class="empty" style="padding:10px 0">No rules yet. Tell any bot "from now on, always…" or tap 📌 on a fact.</div>'}
     <h3 style="margin:16px 0 0">Facts</h3>${facts.map(row).join('') || '<div class="empty">Empty.</div>'}`);
   $('factFind').oninput = () => { const q = $('factFind').value.toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('.fact[data-t]').forEach((x) => (x.style.display = q.every((w) => x.dataset.t.includes(w)) ? '' : 'none')); };
@@ -464,7 +471,7 @@ showBrain = async function () {
   await _showBrainOld();
   const box = document.createElement('div');
   box.innerHTML = `<div style="margin:14px 0 6px;font-weight:700">Add facts</div>
-    <textarea id="factsIn" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:#1e1e1e;color:inherit;border:1px solid #333" placeholder="One fact per line. Every non-private agent reads these first."></textarea>
+    <textarea id="factsIn" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:var(--field);color:inherit;border:1px solid var(--line)" placeholder="One fact per line. Every non-private agent reads these first."></textarea>
     <button id="factsSave" style="margin-top:8px;padding:10px 16px;border-radius:10px;font-weight:700">Add to shared brain</button>`;
   $('sheetIn').appendChild(box);
   $('factsSave').onclick = async () => {
@@ -477,7 +484,7 @@ $('brainBtn').onclick = () => showBrain(); $('brainLine').onclick = () => showBr
 async function showBuilds() {
   const s = await db.collection(`users/${uid}/buildRequests`).orderBy('at', 'desc').limit(100).get();
   sheet(`<h2>Build requests <button id="sheetClose" style="font-size:26px">×</button></h2>
-    <p style="color:var(--muted);font-size:14px;margin-top:0">Things your agents asked Claude to build. Copy one into your Claude chat, then mark it sent.</p>` +
+    <p style="color:var(--muted);font-size:14px;margin-top:0">Things Jaxed asked to have built. Copy one to your builder, then mark it sent.</p>` +
     (s.docs.map((d) => { const b = d.data(); return `<div class="fact"><div><b>${esc(b.title)}</b>${b.status === 'sent' ? ' <small>· sent</small>' : ''}<br><small>${esc(b.agentName || '')} · ${when(b.at)}</small><div style="white-space:pre-wrap;margin-top:6px">${esc(b.why || '')}${b.details ? '\n\n' + esc(b.details) : ''}</div>
       <button data-copy="${d.id}" style="margin-top:6px">Copy</button> <button data-sent="${d.id}" style="margin-top:6px">Mark sent</button></div><button data-del="${d.id}">✕</button></div>`; }).join('') || '<div class="empty">No build requests yet.</div>'));
   const byId = {}; s.docs.forEach((d) => (byId[d.id] = d.data()));
@@ -493,9 +500,9 @@ function chiToUtc(y, m, d, hh, mm) { let g = Date.UTC(y, m - 1, d, hh, mm); for 
 function nextRun(sc, after) { const [hh, mm] = String(sc.time || '07:00').split(':').map(Number); const s = chiParts(after); for (let i = 0; i < 400; i++) { const day = new Date(Date.UTC(s.y, s.m - 1, s.d + i)); const ok = sc.monthDay ? day.getUTCDate() === sc.monthDay : (sc.days || [0,1,2,3,4,5,6]).includes(day.getUTCDay()); if (!ok) continue; const t = chiToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hh, mm); if (t > after + 60000) return t; } return after + 864e5; }
 function schedText(sc) { const t = new Date(`2000-01-01T${sc.time}:00`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (sc.monthDay) return `Monthly on the ${sc.monthDay} · ${t}`; const d = sc.days || []; const days = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DOW[x]).join(', '); return `${days} · ${t}`; }
 
-function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#262626;color:var(--text);padding:10px 16px;border-radius:14px;z-index:9;font-size:15px'; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
-// ROUTINE_DEEP_V1: same defaults as functions/models.js. The average compares only runs made the same way as the last one.
-const deepOn = (r) => (typeof r.deep === 'boolean' ? r.deep : r.agentId === 'life-ceo' || (r.agentId === 'bible-study' && /verse of the day|daily (bible |verse )?study|james method/i.test(r.name || '')));
+function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--field);color:var(--text);padding:10px 16px;border-radius:14px;z-index:9;font-size:15px'; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
+// ROUTINE_DEEP_V1: on unless switched off, same as functions/models.js. The average compares only runs made the same way as the last one.
+const deepOn = (r) => r.deep !== false;
 const runAvg = (r) => { const l = r.costs || [], last = l[l.length - 1], same = last ? l.filter((x) => !!x.deep === !!last.deep) : []; return same.length > 1 ? ` · average $${(same.reduce((t, x) => t + x.c, 0) / same.length).toFixed(2)} over ${same.length} runs` : ''; };
 async function showSettings() {
   const [rs, us, gs] = await Promise.all([db.collection(`users/${uid}/routines`).get(), db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/settings/google`).get()]);
@@ -514,9 +521,9 @@ async function showSettings() {
   <div class="card"><div class="k">Notifications</div>${pushOn ? 'On for this device.' : 'Off on this device.'}
     <div class="btns"><button class="btn ok" id="pushBtn">${pushOn ? 'Re-register this device' : 'Turn on notifications'}</button></div>
     <div class="k" style="margin-top:8px">On iPhone, add Jaxed to your Home Screen first, open it from there, then tap this.</div><div id="pushMsg" class="k"></div></div>
-  <div class="card"><div class="k">Claude usage this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
+  <div class="card"><div class="k">AI use this month (estimate)</div><b>$${(u.total || 0).toFixed(2)}</b>
     <div class="k">${Object.entries(u).filter(([k]) => k !== 'total').sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(name(k))} $${v.toFixed(2)}`).join(' · ')}</div></div>
-  ${isAdmin ? `<div class="card"><div class="k">Claude API credits</div>${credits && credits.balance != null ? `About <b>$${Math.max(0, credits.balance - (credits.spent || 0)).toFixed(2)}</b> left by Jaxed's count.` : 'Not set yet. Enter what\'s left so the Crew can warn you at $15 and $5.'}
+  ${isAdmin ? `<div class="card"><div class="k">AI credits</div>${credits && credits.balance != null ? `About <b>$${Math.max(0, credits.balance - (credits.spent || 0)).toFixed(2)}</b> left by Jaxed's count.` : 'Not set yet. Enter what\'s left so the Crew can warn you at $15 and $5.'}
     <div style="display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin-top:10px;font-size:14px">
     <label for="crBal">Left now ($)</label><input class="cr" id="crBal" type="number" min="0" step="0.01" value="${credits && credits.balance != null ? Math.max(0, credits.balance - (credits.spent || 0)).toFixed(2) : ''}">
     <label for="crAmt">Monthly credit ($, optional)</label><input class="cr" id="crAmt" type="number" min="0" value="${(credits && credits.renewAmount) || ''}">
@@ -525,13 +532,13 @@ async function showSettings() {
   <h2 style="font-size:17px">Routines</h2>
   ${routines.map((r) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
      <div><b>${esc(r.name)}</b><div class="k">${esc(name(r.agentId))} · ${esc(schedText(r.schedule))}${r.needs ? ' · needs ' + esc(r.needs) : ''}</div>
-     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div>${r.lastCost ? `<div class="k">Last run $${r.lastCost.toFixed(2)}${runAvg(r)}</div>` : ''}${ownerAcct ? `<label class="k" style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox" data-deep="${r.id}" ${deepOn(r) ? 'checked' : ''} style="width:20px;height:20px"> Deeper thinking (better answers, costs more)</label>` : ''}${r.lastError ? `<div class="cardErr">Last run failed: ${esc(r.lastError)}</div>` : ''}</div>
-     <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:6px">
+     <div class="k">${r.enabled && r.nextRunAt ? 'Next: ' + new Date(r.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Off'}</div>${r.lastCost ? `<div class="k">Last run $${r.lastCost.toFixed(2)}${runAvg(r)}</div>` : ''}${ownerAcct ? `<label class="k" style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox" data-deep="${r.id}" ${deepOn(r) ? 'checked' : ''} style="width:20px;height:20px"> Stronger AI (better answers, costs more)</label>` : ''}${r.lastError ? `<div class="cardErr">Last run failed: ${esc(r.lastError)}</div>` : ''}</div>
+     <div style="display:flex;gap:6px;align-items:center"><input type="time" value="${esc(r.schedule.time)}" data-t="${r.id}" style="background:var(--field);color:var(--text);border:0;border-radius:8px;padding:6px">
      <button class="btn ${r.enabled ? 'ok' : ''}" data-r="${r.id}" ${r.needs ? 'disabled title="Needs a connection first"' : ''}>${r.enabled ? 'On' : 'Off'}</button>
      <button class="btn" data-run="${r.id}" title="Run now">▶</button></div></div></div>`).join('') || '<div class="empty">No routines yet.</div>'}
   <button class="btn" id="signout" style="margin-top:12px">Sign out</button>
   ${ownerAcct ? '' : `<div class="card" style="margin-top:18px"><div class="k">Delete my account</div>Erases your Crew, chats, notes and Google connection for good. Type DELETE to confirm.
-    <div class="btns"><input id="delTxt" autocomplete="off" style="background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;width:120px"><button class="btn no" id="delBtn">Delete everything</button></div><div class="k" id="delMsg"></div></div>`}`);
+    <div class="btns"><input id="delTxt" autocomplete="off" style="background:var(--field);color:var(--text);border:0;border-radius:8px;padding:8px;width:120px"><button class="btn no" id="delBtn">Delete everything</button></div><div class="k" id="delMsg"></div></div>`}`);
   $('signout').onclick = () => { $('sheet').classList.add('hidden'); one.signOut(); };
   if ($('adminBtn')) $('adminBtn').onclick = showAdmin;
   if ($('gOn')) $('gOn').onclick = async () => {
@@ -565,7 +572,7 @@ async function showSettings() {
     showSettings();
   }));
   document.querySelectorAll('[data-deep]').forEach((c) => (c.onchange = async () => {
-    try { await db.doc(`users/${uid}/routines/${c.dataset.deep}`).update({ deep: c.checked }); toast(c.checked ? 'Deeper thinking is on for the next run.' : 'Back to the standard AI for the next run.'); }
+    try { await db.doc(`users/${uid}/routines/${c.dataset.deep}`).update({ deep: c.checked }); toast(c.checked ? 'The next run uses the stronger AI.' : 'Back to the standard AI for the next run.'); }
     catch (_) { c.checked = !c.checked; toast('Not saved. Check your connection and try again.'); }
   }));
   document.querySelectorAll('[data-run]').forEach((b) => (b.onclick = async () => {
@@ -581,14 +588,14 @@ async function showAdmin() {
   const members = ms.docs.map((d) => ({ email: d.id, ...d.data() })).filter((m) => m.status !== 'removed');
   const emails = new Set(ms.docs.map((d) => d.id));
   const total = members.reduce((t, m) => t + (((m.usage || {})[month]) || 0), 0);
-  const inp = 'background:#2c2c2c;color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;min-width:0';
+  const inp = 'background:var(--field);color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit;min-width:0';
   sheet(`<h2>Admin <button id="sheetClose" style="font-size:26px">×</button></h2>
   <p class="k" style="color:var(--muted);margin-top:0">You see who has access and what they cost. You can't see inside anyone's Crew.</p>
   <div class="card"><div class="k">Invite someone</div>
     <div style="display:grid;gap:8px;margin-top:6px"><input id="invEmail" type="email" placeholder="Their Google email" style="${inp}"><input id="invName" placeholder="Name" style="${inp}">
     <label class="k">Monthly limit $ <input id="invCap" type="number" value="50" min="0" style="${inp};width:80px"></label>
     <button class="btn ok" id="invBtn">Give access</button><div class="k" id="invMsg"></div></div></div>
-  <div class="card"><div class="k">This month (est. Claude cost)</div><b>$${total.toFixed(2)}</b> across ${members.length} member(s)</div>
+  <div class="card"><div class="k">This month (estimated AI cost)</div><b>$${total.toFixed(2)}</b> across ${members.length} member(s)</div>
   ${members.sort((a, b) => (a.role === 'admin' ? -1 : 0) - (b.role === 'admin' ? -1 : 0)).map((m) => {
     const spent = ((m.usage || {})[month]) || 0, cap = m.monthlyCap == null ? 50 : m.monthlyCap, adm = m.role === 'admin';
     return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
@@ -645,6 +652,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-me
 </script>
 <script src="/pages.js?v=3"></script>
 <script src="/jaxed/photos.js?v=2"></script>
-<script src="/jaxed/files.js?v=1"></script>
+<script src="/jaxed/files.js?v=2"></script>
+<link rel="stylesheet" href="/jaxed/home.css?v=1">
+<script src="/jaxed/home.js?v=1"></script>
 </body>
 </html>

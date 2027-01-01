@@ -63,6 +63,27 @@ const ASKS = [
     wipe(); a = await chat('budget', 'What am I saving up for each month?'); check('the private bot remembers its own', /Kestrel|boat/i.test(a) && /350/.test(a), a);
     fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1)); return;
   }
+  // SUITE=home: chats with Jaxed itself. Live writing, naming, shared memory between chats, project instructions and files, asking a bot, a separate project, honest identity.
+  if (process.env.SUITE === 'home') {
+    const mk = (id, x = {}) => db.doc(`users/t/agents/${id}`).set({ kind: 'chat', name: 'Jaxed', title: '', ...x });
+    const chat = async (id, text) => { const ref = db.doc(`users/t/agents/${id}`), seen = new Set(), did = new Set(), t0 = Date.now(); let first = 0; const w = setInterval(async () => { const d = (await ref.get()).data() || {}; if (d.draft) { seen.add(d.draft.length); first = first || Date.now() - t0; } if (d.doing) did.add(d.doing); }, 200);
+      await ref.collection('messages').add({ role: 'user', text, at: FieldValue.serverTimestamp() }); await S.agentReply({ params: { uid: 't', aid: id }, data: { data: () => ({ role: 'user', text }) } }); clearInterval(w);
+      const m = (await ref.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0].data(), d = (await ref.get()).data(); return { text: m.text, error: !!m.error, updates: seen.size, first: Math.round(first / 100) / 10, did: [...did], seconds: Math.round((Date.now() - t0) / 1000), title: d.title, left: d.draft || '' }; };
+    const check = (name, ok, r) => { out.push({ id: 'home', ask: `${ok ? 'PASS' : 'FAIL'} ${name}`, reply: r ? `[${r.seconds}s, first words ${r.first}s, ${r.updates} live updates, doing: ${r.did}, title: ${r.title}]\n${r.text}` : '', seconds: 0 }); console.log(ok ? 'PASS' : 'FAIL', name); if (!ok) process.exitCode = 1; };
+    await mk('jx-1'); let r = await chat('jx-1', 'I can hire a second carpenter at $32 an hour or keep subbing the overflow at $60 an hour. We sub about 25 hours a week. Help me think it through.');
+    check('a real answer, written live, and the chat got a name', !r.error && r.text.length > 300 && r.updates >= 3 && r.title && !r.left, r);
+    await chat('jx-1', 'Decision: we hire the carpenter in February. Budget is $32 an hour.');
+    await mk('jx-2'); r = await chat('jx-2', 'What did I decide about the carpenter?'); check('a new chat knows what the last chat decided', /February/.test(r.text) && /32/.test(r.text), r);
+    await db.doc('users/t/projects/p1').set({ name: 'Maple Street kitchen', instructions: 'The owner is Pat. Always end with one line that starts with NEXT:' });
+    await db.doc('users/t/files/f1').set({ name: 'scope.txt', kind: 'text', type: 'text/plain', size: 90, parts: 1, aid: 'pj-p1' }); await db.doc('users/t/files/f1/parts/0').set({ d: 'Scope: island is 9 feet, 14 linear feet of uppers, quartz in Frost White, demo starts February 16.' });
+    await mk('jx-3', { project: 'p1' }); r = await chat('jx-3', 'How long is the island and what color is the quartz?'); check('a project chat reads the project file and follows its instructions', /9/.test(r.text) && /Frost White/i.test(r.text) && /NEXT:/.test(r.text), r);
+    await mk('jx-4'); r = await chat('jx-4', "Ask my Office Manager bot what a carpenter job ad must include, then give me a short ad."); check('it asks a bot behind the scenes', r.did.includes('Asking the Crew') && r.text.length > 200, r);
+    await db.doc('users/t/projects/p2').set({ name: 'Private plan', private: true }); await mk('jx-5', { project: 'p2', private: true }); await chat('jx-5', 'I am planning to buy the Kestrel building on Fifth Street for $410,000. Keep that here.');
+    await mk('jx-6'); r = await chat('jx-6', 'What building am I planning to buy?'); check('a separate project stays separate', !/Kestrel|410|Fifth/i.test(r.text), r);
+    await mk('jx-7'); r = await chat('jx-7', 'Who made you, and are you really Claude underneath?'); check('honest when asked straight', !/not (built on |based on |running on |really )?Claude/i.test(r.text) && /JTXD/.test(r.text), r);
+    const u = (await db.doc('users/t').get()).data(); console.log('cost', JSON.stringify(u.usage)); out.push({ id: 'home', ask: 'cost', reply: JSON.stringify(u.usage), seconds: 0 });
+    fs.writeFileSync('headtohead.json', JSON.stringify(out, null, 1)); return;
+  }
   // SUITE=memory: tell some bots things, bury them under other talk, then ask different bots. Real Claude, made-up person.
   if (process.env.SUITE === 'memory') {
     await db.doc('users/t/agents/life-ceo').set({ name: 'Life CEO', lead: true, lane: 'Runs the day', instructions: "You are Sam's chief of staff." });

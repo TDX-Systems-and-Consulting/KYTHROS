@@ -24,6 +24,12 @@ const jobValue = (j) => Number(j.contractValue) || Number(j.estPrice) || 0;
 const jobLabel = (j) => `${j.jobNumber || j.name || ''} · ${j.client || ''}${j.address ? ' · ' + j.address : ''}`;
 const crewOf = (j) => (Array.isArray(j.crew) ? j.crew.map((c) => c.name || c.email).join(', ') : '') || j.teamLead || '';
 
+// The same pipeline as plain numbers, for the Jaxed home screen.
+const ORDER = ['Lead', 'Hipshot Sent', 'Investor Closing', 'Full Scope Walk', 'Proposal Sent', 'Verbal Yes', 'Signed – Awaiting Deposit'];
+function pipelineNumbers(leads) {
+  const by = {}; for (const l of leads) { if (l.isActivityLog || !OPEN.includes(l.stage)) continue; const c = COLS[l.stage] || l.stage; by[c] = by[c] || { stage: c, n: 0, sum: 0 }; by[c].n++; by[c].sum += Number(l.value) || Number(l.hipHigh) || 0; }
+  const stages = ORDER.filter((c) => by[c]).map((c) => by[c]); return { stages, n: stages.reduce((t, s) => t + s.n, 0), sum: stages.reduce((t, s) => t + s.sum, 0) };
+}
 async function pipeline(co) {
   const snap = await co.collection('leads').get();
   const by = {};
@@ -238,4 +244,4 @@ function jmToolsFor(aid, co) {
   return Object.keys(JM_TOOLS);
 }
 const runJmTool = (name, input, co, agentName) => JM_TOOLS[name].run(input || {}, { co, agentName, ref: jm().firestore().collection('companies').doc(co.companyId) });
-module.exports = { JM_TOOLS, jmToolsFor, runJmTool, readInvoices };
+module.exports = { JM_TOOLS, jmToolsFor, runJmTool, readInvoices, pipelineNumbers };

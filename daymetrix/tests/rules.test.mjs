@@ -37,6 +37,15 @@ await t('stranger CANNOT read own data', assertFails(R.doc('users/rando/agents/a
 await t('nobody reads connectors (jason)', assertFails(J.doc('connectors/jason').get()));
 await t('nobody reads connectors (admin)', assertFails(T.doc('connectors/jason').get()));
 await t('jason CANNOT set own google settings', assertFails(J.doc('users/jason/settings/google').set({ connected: true })));
+await t('jason makes a project', assertSucceeds(J.doc('users/jason/projects/p1').set({ name: 'Maple Street', instructions: 'Be brief', private: false })));
+await t('jason CANNOT make a project for travis', assertFails(J.doc('users/travis/projects/p1').set({ name: 'x' })));
+await t('jason CANNOT read a project of travis', assertFails(J.doc('users/travis/projects/p1').get()));
+await t('jason starts a Jaxed chat', assertSucceeds(J.doc('users/jason/agents/jx-1/messages/m1').set({ role: 'user', text: 'hi' })));
+await t('travis CANNOT delete a message in it', assertFails(T.doc('users/jason/agents/jx-1/messages/m1').delete()));
+await t('jason CAN delete a message in his own Jaxed chat', assertSucceeds(J.doc('users/jason/agents/jx-1/messages/m1').delete()));
+await t('jason adds a message to a bot', assertSucceeds(J.doc('users/jason/agents/budget/messages/mx').set({ role: 'user', text: 'hi' })));
+await t('jason CANNOT delete a bot message', assertFails(J.doc('users/jason/agents/budget/messages/mx').delete()));
+await t('a project CANNOT carry other fields', assertFails(J.doc('users/jason/projects/p2').set({ name: 'x', admin: true })));
 await t('jason CANNOT reset his handoff limit', assertFails(J.doc('users/jason/limits/handoffs').set({ day: 'x', n: 0 })));
 await t('jason CANNOT fake a handoff', assertFails(J.collection('users/jason/agents/a/messages').add({ role: 'handoff', wake: true, text: 'hi' })));
 await t('jason makes own fact a rule', assertSucceeds(J.doc('users/jason/brain/f1').set({ text: 'x', rule: true })));

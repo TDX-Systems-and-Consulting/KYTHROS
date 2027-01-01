@@ -3,6 +3,7 @@
 //  2. Recall: before each reply, older facts and past chats that match the message are looked up; search_memory digs deeper.
 //  3. Learn: after the user's own messages, new durable facts and decisions are saved without being asked.
 // Privacy: a private bot's notes and chats are never searched by another bot, and it never writes to the shared brain.
+const { isChat, notebookOf } = require('./chats');
 const RECENT = 200, NOTES = 150, HISTORY = 40, RULE_CAP = 60;
 const STOP = new Set('a an and are as at be been but by can did do does for from get give got had has have he her him his how i if in is it its just know like make me my need not of on or our out she so some tell than that the their them then there they this to up us want was we were what when where which who why will with would you your about all also any could should please lets let ok yes no'.split(' '));
 
@@ -51,11 +52,11 @@ function make({ db, FieldValue, audit, bill, callClaude, costOf, logger, model }
   const rows = (s, src) => live(s).map((d) => ({ id: d.id, text: d.data().text, at: d.data().at, src }));
 
   // What goes into every prompt: all rules, the newest facts, and this bot's newest notes.
-  async function base(uid, aid) {
+  async function base(uid, aid, agent) {
     const [rules, brain, notes] = await Promise.all([
       col(uid, 'brain').where('rule', '==', true).get(),
       col(uid, 'brain').orderBy('at', 'desc').limit(RECENT).get(),
-      col(uid, `notebooks/${aid}/notes`).orderBy('at', 'desc').limit(NOTES).get() ]);
+      col(uid, `notebooks/${notebookOf(aid, agent)}/notes`).orderBy('at', 'desc').limit(NOTES).get() ]);
     const list = (docs) => docs.map((d) => `- ${d.data().text}`).reverse().join('\n') || '(empty)';
     const ruleDocs = live(rules).sort((a, b) => ms(b.data().at) - ms(a.data().at)).slice(0, RULE_CAP), facts = live(brain).filter((d) => !d.data().rule), mine = live(notes);
     return { rules: list(ruleDocs).replace('(empty)', '(none yet)'), brain: list(facts), notebook: list(mine),
@@ -65,12 +66,15 @@ function make({ db, FieldValue, audit, bill, callClaude, costOf, logger, model }
 
   // Everything this bot is allowed to look through. `deep` reads much further back in the chats.
   async function pool(uid, aid, agent, roster, deep, skip = new Set()) {
-    const chats = roster.filter((d) => d.id === aid || (!agent.private && !d.data().private && !d.data().archived));
+    // Jaxed chats pile up over time, so only the latest ones are read each time; a search goes back much further.
+    const all = roster.filter((d) => d.id === aid || (!agent.private && !d.data().private && !d.data().archived) || (isChat(agent) && agent.project && d.data().project === agent.project && !d.data().archived));
+    const jx = all.filter((d) => d.id !== aid && isChat(d.data())).sort((a, b) => ms(b.data().lastAt) - ms(a.data().lastAt)).slice(0, deep ? 150 : 25), chats = [...all.filter((d) => d.id === aid || !isChat(d.data())), ...jx];
+    const nameOf = (x) => (isChat(x) ? `Jaxed${x.title ? ` ("${String(x.title).slice(0, 60)}")` : ''}` : x.name);
     const [brain, notes, ...msgs] = await Promise.all([
-      col(uid, 'brain').orderBy('at', 'desc').limit(5000).get(), col(uid, `notebooks/${aid}/notes`).orderBy('at', 'desc').limit(3000).get(),
-      ...chats.map((d) => col(uid, `agents/${d.id}/messages`).orderBy('at', 'desc').limit(deep ? 2000 : 250).get()) ]);
+      col(uid, 'brain').orderBy('at', 'desc').limit(5000).get(), col(uid, `notebooks/${notebookOf(aid, agent)}/notes`).orderBy('at', 'desc').limit(3000).get(),
+      ...chats.map((d) => col(uid, `agents/${d.id}/messages`).orderBy('at', 'desc').limit(isChat(d.data()) && d.id !== aid ? (deep ? 300 : 60) : deep ? 2000 : 250).get()) ]);
     const out = [...rows(brain, 'saved fact'), ...rows(notes, 'your notebook')].filter((x) => !skip.has(x.id));
-    msgs.forEach((s, i) => { const mine = chats[i].id === aid, name = chats[i].data().name;
+    msgs.forEach((s, i) => { const mine = chats[i].id === aid, name = nameOf(chats[i].data());
       s.docs.forEach((d, n) => { const m = d.data(); if (!m.text || m.error || m.system || !['user', 'assistant'].includes(m.role) || (mine && n < HISTORY)) return;
         out.push({ id: d.id, text: m.text, at: m.at, src: `${mine ? 'your chat' : `${name} chat`}, ${m.role === 'user' ? 'the user said' : mine ? 'you said' : `${name} said`}` }); }); });
     return out;
@@ -102,12 +106,12 @@ Rules:
 - Put someone's health, household money, legal trouble or relationship problems in "notebook", never "shared".`;
     const user = `Known facts that may relate:\n${near.map((k) => `[${k.id}] ${k.text}`).join('\n') || '(none)'}\n\n${before ? `${agent.name} had said:\n${String(before).slice(-1500)}\n\n` : ''}${who} said:\n${text.slice(0, 6000)}\n\n${agent.name} answered:\n${String(answer).slice(0, 2500)}`;
     const r = await callClaude({ model, max_tokens: 1200, system, messages: [{ role: 'user', content: user }], tools: [LEARN_TOOL] });
-    await bill(uid, aid, costOf(model, r.usage || {}));
+    await bill(uid, isChat(agent) ? 'jaxed' : aid, costOf(model, r.usage || {}));
     const call = (r.content || []).find((c) => c.type === 'tool_use'), facts = (call && Array.isArray(call.input.facts) ? call.input.facts : []).slice(0, 5), saved = [];
     const have = new Set(known.map((k) => k.text.trim().toLowerCase()));
     for (const f of facts) {
       const t = String((f && f.text) || '').trim().slice(0, 1000); if (!t || SECRET.test(t) || have.has(t.toLowerCase())) continue;
-      const shared = !agent.private && f.where === 'shared', path = shared ? 'brain' : `notebooks/${aid}/notes`;
+      const shared = !agent.private && f.where === 'shared', path = shared ? 'brain' : `notebooks/${notebookOf(aid, agent)}/notes`;
       const old = near.find((k) => k.id === f.replaces && k.src === (shared ? 'brain' : 'note')), was = old && (await col(uid, path).doc(old.id).get());
       const ref = await col(uid, path).add({ text: t, by: aid, byName: agent.name, auto: true, ...(shared && (f.kind === 'rule' || (was && was.exists && was.data().rule)) ? { rule: true } : {}), at: FieldValue.serverTimestamp() });
       // The old wording is kept but no longer shown to any bot, so a wrong update can be undone.

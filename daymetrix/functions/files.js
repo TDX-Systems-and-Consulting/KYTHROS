@@ -14,10 +14,10 @@ async function saveFile(db, FieldValue, uid, { name, kind, type, buffer, aid, pa
   await ref.set({ ...meta, at: FieldValue.serverTimestamp() });
   return { id: ref.id, name: meta.name, kind, size: meta.size, ...(pages ? { pages } : {}) };
 }
-async function readFile(db, uid, id, aid) {
+async function readFile(db, uid, id, aid, project) {
   id = String(id || '').replace(/[^A-Za-z0-9_-]/g, ''); if (!id) return null;
   const s = await db.doc(`users/${uid}/files/${id}`).get();
-  if (!s.exists || s.data().aid !== aid) return null; // a bot sees only what was sent to it (private lanes stay private)
+  if (!s.exists || (s.data().aid !== aid && !(project && s.data().aid === `pj-${project}`))) return null; // only what was sent to this bot, or its project's files (private lanes stay private)
   const m = s.data(), n = Math.min(16, Number(m.parts) || 0), got = await Promise.all(Array.from({ length: n }, (_, i) => s.ref.collection('parts').doc(String(i)).get()));
   if (!n || got.some((g) => !g.exists)) return null;
   return { ...m, id, b64: got.map((g) => g.data().d).join('') };

@@ -81,10 +81,10 @@ test('private lanes stay private in both directions', async () => {
   await talk('t', 'credit-coach', 'hi', [say('hi')]); assert.doesNotMatch(calls[0].system, /Secret budget|INK texts/);
   await talk('t', 'budget', 'hi', [say('hi')]); assert.match(calls[0].system, /Secret budget/);
 });
-test('the owner\'s bots all chat on Opus with thinking; routines and customers stay on Sonnet', async () => {
+test('the owner\'s bots and routines all run on Opus with thinking; customers stay on Sonnet', async () => {
   await talk('t', 'marketing', 'hi', [say('hi')]); assert.equal(calls[0].model, 'claude-opus-5-6'); assert.deepEqual(calls[0].thinking, { type: 'adaptive' }); assert.equal(calls[0].max_tokens, 16000);
-  assert.equal(M.settingsFor({ aid: 'marketing', agent: {}, owner: true, routine: { name: 'x' } }).model, 'claude-sonnet-5-5');
-  assert.equal(M.settingsFor({ aid: 'marketing', agent: { model: 'claude-sonnet-5-5' }, owner: true }).model, 'claude-sonnet-5-5');
+  assert.equal(M.settingsFor({ aid: 'marketing', agent: {}, owner: true, routine: { name: 'x' } }).model, 'claude-opus-5-6'); assert.equal(M.settingsFor({ agent: {}, owner: true, routine: { deep: false } }).model, 'claude-sonnet-5-5');
+  assert.equal(M.settingsFor({ aid: 'marketing', agent: { model: 'claude-sonnet-5-5' }, owner: true }).model, 'claude-opus-5-6');
   await talk('m', 'life-ceo', 'hi', [say('hi')]); assert.equal(calls[0].model, 'claude-sonnet-5-5');
 });
 test('a thinking mode asks Opus for more effort', async () => { await talk('t', 'life-ceo', '[Mode: Strategic Advisor] what next?', [say('x')]); assert.equal(calls[0].output_config.effort, 'high'); });

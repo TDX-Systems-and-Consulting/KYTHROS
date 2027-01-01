@@ -4,11 +4,11 @@
   const PART = 900000, MAX = 9e6, FS = firebase.firestore.FieldValue;
   let picked = []; // waiting to be sent: { name, kind, type, b64, size, thumb }
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
-  .clip{flex:none;width:44px;height:44px;border-radius:50%;background:#262626;border:0;color:var(--text);font-size:19px;cursor:pointer}
-  .tray{display:flex;gap:8px;overflow-x:auto;padding:10px 14px 0}.tray div{position:relative;flex:none;background:#262626;border-radius:12px;padding:8px 30px 8px 10px;font-size:13px;max-width:200px;display:flex;align-items:center;gap:8px}.tray span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tray img{width:40px;height:40px;object-fit:cover;border-radius:8px}.tray button{position:absolute;right:2px;top:2px;width:28px;height:28px;color:var(--muted)}
+  .clip{flex:none;width:44px;height:44px;border-radius:50%;background:var(--field);border:0;color:var(--text);font-size:19px;cursor:pointer}
+  .tray{display:flex;gap:8px;overflow-x:auto;padding:10px 14px 0}.tray div{position:relative;flex:none;background:var(--field);border-radius:12px;padding:8px 30px 8px 10px;font-size:13px;max-width:200px;display:flex;align-items:center;gap:8px}.tray span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tray img{width:40px;height:40px;object-fit:cover;border-radius:8px}.tray button{position:absolute;right:2px;top:2px;width:28px;height:28px;color:var(--muted)}
   .fchips{display:flex;flex-wrap:wrap;gap:8px;max-width:86%}.fchips.mine{align-self:flex-end;justify-content:flex-end}
-  .fchip{border:1px solid var(--line);background:#1c1c20;color:var(--text);border-radius:14px;padding:11px 14px;font-weight:600;text-align:left;font-size:15px;min-height:44px;overflow-wrap:anywhere}.fchip small{display:block;color:var(--muted);font-weight:400}.fchip.pic{padding:0;overflow:hidden;line-height:0}.fchip.pic img{width:150px;height:150px;object-fit:cover}.fchip.doc{border-color:var(--accent)}
-  .job .bar{height:8px;border-radius:4px;background:#2c2c2c;overflow:hidden;margin:10px 0 6px}.job .bar i{display:block;height:100%;background:var(--accent);transition:width .4s}` }));
+  .fchip{border:1px solid var(--line);background:var(--field);color:var(--text);border-radius:14px;padding:11px 14px;font-weight:600;text-align:left;font-size:15px;min-height:44px;overflow-wrap:anywhere}.fchip small{display:block;color:var(--muted);font-weight:400}.fchip.pic{padding:0;overflow:hidden;line-height:0}.fchip.pic img{width:150px;height:150px;object-fit:cover}.fchip.doc{border-color:var(--accent)}
+  .job .bar{height:8px;border-radius:4px;background:var(--field);overflow:hidden;margin:10px 0 6px}.job .bar i{display:block;height:100%;background:var(--accent);transition:width .4s}` }));
   const box = document.querySelector('.compose');
   const btn = Object.assign(document.createElement('button'), { className: 'clip', id: 'clipBtn', textContent: '📎', title: 'Add photos or files' }); btn.setAttribute('aria-label', 'Add photos or files');
   box.insertBefore(btn, $('box'));
@@ -76,6 +76,11 @@
   $('box').addEventListener('paste', (e) => { const f = [...((e.clipboardData && e.clipboardData.files) || [])]; if (f.length) { e.preventDefault(); add(f); } });
   const thread = box.parentNode; thread.addEventListener('dragover', (e) => e.preventDefault()); thread.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
 
+  // Adds files to a project instead of a message.
+  window.pickInto = (aid, after) => {
+    const i = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: 'image/*,.pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.eml' }); i.style.display = 'none'; document.body.appendChild(i);
+    i.onchange = async () => { const list = [...i.files], keep = picked; i.remove(); picked = []; for (const f of list.slice(0, 10)) { try { toast(`Adding ${f.name}…`); picked.push(await prepare(f)); } catch (e) { toast(e.message); } } try { if (picked.length) { await uploadPicked(aid); toast('Added.'); } } catch (_) { toast('Those files didn\'t save. Try again.'); } picked = keep; showTray(); after(); }; i.click();
+  };
   window.clearPicked = () => { picked = []; showTray(); };
   window.hasPicked = () => picked.length > 0;
   // Saves the waiting files for one bot and returns what the message carries. The bytes go first, so a message

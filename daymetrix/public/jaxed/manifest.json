@@ -2,12 +2,12 @@
   "id": "/jaxed/",
   "name": "Jaxed",
   "short_name": "Jaxed",
-  "description": "Your AI crew, run by your Life CEO.",
+  "description": "Your business, your memory, your AI.",
   "start_url": "/jaxed/",
   "scope": "/jaxed/",
   "display": "standalone",
-  "background_color": "#141414",
-  "theme_color": "#141414",
+  "background_color": "#0a0e1c",
+  "theme_color": "#0a0e1c",
   "icons": [
     {
       "src": "/jaxed/icon-192.png",

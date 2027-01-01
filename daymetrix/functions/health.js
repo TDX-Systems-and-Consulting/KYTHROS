@@ -6,10 +6,10 @@ const isOutOfCredits = (e) => !!e && [400, 402, 403].includes(e.status) && OUT.t
 
 function plainError(e) {
   const s = e && e.status;
-  if (isOutOfCredits(e)) return 'I can\'t answer because the Claude API credits have run out. Add credits at console.anthropic.com under Billing, then send your message again.';
-  if (s === 401) return 'I can\'t answer because Claude didn\'t accept the app\'s API key. The key needs to be replaced.';
-  if (s === 429 || s === 529 || s >= 500) return 'Claude is too busy right now. I tried a few times. Send that again in a few minutes.';
-  if (e && e.network) return 'I couldn\'t reach Claude just now. Send that again in a minute.';
+  if (isOutOfCredits(e)) return 'I can\'t answer because the AI credits have run out. The account owner needs to add more, then send your message again.';
+  if (s === 401) return 'I can\'t answer because the app\'s AI key was not accepted. The key needs to be replaced.';
+  if (s === 429 || s === 529 || s >= 500) return 'The AI service is too busy right now. I tried a few times. Send that again in a few minutes.';
+  if (e && e.network) return 'I couldn\'t reach the AI service just now. Send that again in a minute.';
   return `Something went wrong on my end: ${String((e && e.message) || e).slice(0, 200)}`;
 }
 
@@ -37,7 +37,7 @@ async function noteSpend({ ref, FieldValue, cost, tell }) {
   let msg = '';
   if (c.balance != null) {
     const hit = LEVELS.filter((x) => now <= x).pop();
-    if (hit != null && (c.warnedAt == null || hit < c.warnedAt)) { up.warnedAt = hit; msg = `Heads up: about $${Math.max(0, now).toFixed(2)} of Claude API credit is left by my count. The whole Crew stops when it hits zero. Add credits or turn on auto-reload at console.anthropic.com under Billing.`; }
+    if (hit != null && (c.warnedAt == null || hit < c.warnedAt)) { up.warnedAt = hit; msg = `Heads up: about $${Math.max(0, now).toFixed(2)} of AI credit is left by my count. The whole Crew stops when it hits zero. Add credits or turn on auto-reload at console.anthropic.com under Billing.`; }
   }
   await ref.update(up);
   if (msg) await tell(msg);
@@ -46,7 +46,7 @@ async function noteOut({ ref, tell }) {
   const s = await ref.get();
   if (s.exists && s.data().out) return;
   await ref.set({ out: true }, { merge: true });
-  await tell('The Claude API credits have run out, so the Crew can\'t answer and routines are not running. Add credits at console.anthropic.com under Billing. Everything picks back up on its own after that.');
+  await tell('The AI credits have run out, so the Crew can\'t answer and routines are not running. Add credits at console.anthropic.com under Billing. Everything picks back up on its own after that.');
 }
 // A monthly credit (like a plan's API credit) starts over on its renewal day.
 async function renew({ ref, today }) {
