@@ -120,9 +120,12 @@
   // ---- KEYBOARD_V1: iPhone keeps the page full height behind the keyboard, so the chat is sized to what is really visible ----
   const M = $('msgs'), vv = window.visualViewport; let atEnd = true, kept = 0;
   new MutationObserver(() => { const on = !$('thread').classList.contains('hidden'); if (on === document.body.classList.contains('chatting')) return; if (on) kept = window.scrollY; document.body.classList.toggle('chatting', on); if (!on) window.scrollTo(0, kept); }).observe($('thread'), { attributes: true, attributeFilter: ['class'] });
-  M.addEventListener('scroll', () => { atEnd = M.scrollHeight - M.scrollTop - M.clientHeight < 80; }, { passive: true });
+  let high = 0; const stick = () => { high = M.clientHeight; if (atEnd && M.querySelector('.m')) M.scrollTop = M.scrollHeight; };
+  // Only a real scroll changes the answer, not the list getting shorter under the reader.
+  M.addEventListener('scroll', () => { if (M.clientHeight === high) atEnd = M.scrollHeight - M.scrollTop - M.clientHeight < 80; }, { passive: true });
+  $('box').addEventListener('input', () => requestAnimationFrame(stick));
   // The box growing or the keyboard opening makes the messages shorter. Whoever was reading the newest one still sees it.
-  new ResizeObserver(() => { if (atEnd && M.querySelector('.m')) M.scrollTop = 1e9; }).observe(M);
+  new ResizeObserver(stick).observe(M);
   const fit = () => {
     // iPhone shrinks innerHeight along with the visible part, so compare with the page's own full height.
     const full = Math.max(window.innerHeight, document.documentElement.clientHeight), kb = vv.scale < 1.05 && full - vv.height > 120, b = document.body;
