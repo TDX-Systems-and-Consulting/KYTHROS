@@ -1,10 +1,8 @@
-// What Claude's page reader returns for the study's sources. Prints shapes and short samples only.
-const pages = ['https://www.bible.com/verse-of-the-day', 'https://biblehub.com/2_chronicles/15-7.htm', 'https://biblehub.com/text/2_chronicles/15-7.htm', 'https://biblehub.com/2_corinthians/5-17.htm', 'https://biblehub.com/text/2_corinthians/5-17.htm', 'https://www.bible.com/bible/116/2CO.5.17.NLT', 'https://www.bible.com/bible/111/2CO.5.17.NIV'];
-(async () => { for (const url of pages) for (const cap of [6000]) {
-  const t0 = Date.now(), r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 300, tools: [{ type: 'web_fetch_20260309', name: 'web_fetch', max_uses: 1, max_content_tokens: cap, use_cache: false, allowed_callers: ['direct'] }], messages: [{ role: 'user', content: `Fetch this page, then reply with only the word done: ${url}` }] }) });
-  const j = await r.json(); if (!r.ok) { console.log('PROBE', url, r.status, JSON.stringify(j).slice(0, 400)); continue; }
-  const f = j.content.find((c) => c.type === 'web_fetch_tool_result'), src = f && f.content && f.content.content && f.content.content.source, t = (src && src.data) || '';
-  console.log('PROBE', url, Date.now() - t0, 'ms', JSON.stringify(j.usage), f ? (f.content.error_code || t.length) : 'no fetch', 'types', j.content.map((c) => c.type).join());
-  for (const k of ['New International Version', 'New Living Translation', 'King James Bible', 'English Standard Version', 'Strong', 'December 31', 'Dec 31', '2026']) { const i = t.indexOf(k); console.log('PROBE   ', k, i, i < 0 ? '' : JSON.stringify(t.slice(i, i + 170))); }
-  console.log('PROBE    head', JSON.stringify(t.slice(0, 700)));
-} })();
+// Times how the answer arrives while it is being written. Numbers only.
+const run = async (name, extra, headers) => {
+  const t0 = Date.now(), r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', ...headers }, body: JSON.stringify({ model: 'claude-opus-5-6', max_tokens: 6000, stream: true, messages: [{ role: 'user', content: 'Write a 350 word job ad for a carpenter.' }], ...extra }) });
+  let buf = '', n = 0, chars = 0, first = 0, last = 0; const secs = new Set(), dec = new TextDecoder();
+  for await (const c of r.body) { buf += dec.decode(c, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (/"text_delta"/.test(l)) { n++; chars += JSON.parse(l.slice(5)).delta.text.length; last = Date.now() - t0; first = first || last; secs.add(Math.floor(last / 500)); } } }
+  console.log('PROBE', name, r.status, 'encoding', r.headers.get('content-encoding'), 'deltas', n, 'chars', chars, 'first', first, 'last', last, 'half-seconds with text', secs.size);
+};
+(async () => { const t = { thinking: { type: 'adaptive' } }; await run('plain', {}, {}); await run('thinking', t, {}); await run('thinking identity', t, { 'accept-encoding': 'identity' }); })();
