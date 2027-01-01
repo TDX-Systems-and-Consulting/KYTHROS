@@ -1,10 +1,10 @@
 /* JAXED_HOME_V1: Jaxed as one app. Navy, purple and orange. Sidebar on a computer, drawer on a phone. */
-:root{--side:280px;--glow:linear-gradient(135deg,#6a2cff 0%,#a63cf0 52%,#ff8a1f 100%)}
+:root{--side:280px;--glow:linear-gradient(135deg,#ffa03d 0%,#ff7a0a 100%)}
 body.in{background:radial-gradient(900px 500px at 78% -12%,rgba(106,44,255,.20),transparent 62%),radial-gradient(700px 420px at 104% 30%,rgba(255,138,31,.10),transparent 60%),var(--bg)}
 button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
 .side{position:fixed;inset:0 auto 0 0;width:var(--side);background:#0c1124;border-right:1px solid var(--line);z-index:8;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 10px calc(env(safe-area-inset-bottom) + 10px)}
 .side .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 12px;font-weight:800;font-size:21px;letter-spacing:.02em}.side .brand img{width:34px;height:34px;border-radius:9px}
-.side .new{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:12px;background:var(--glow);color:#fff;font-weight:700;margin:0 4px 10px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.side .new{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:12px;background:var(--glow);color:#1d0e00;font-weight:700;margin:0 4px 10px}
 .side .find{margin:0 4px 8px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 12px;font:inherit;font-size:15px}
 .side .nav{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 10px;border-radius:10px;text-align:left;font-size:15px;color:#d5daee}.side .nav:hover,.side .item:hover{background:var(--panel)}.side .nav.on,.side .item.on{background:var(--field);color:#fff}
 .side .nav svg{width:18px;height:18px;flex:none;color:#b79bff}.side .nav b{margin-left:auto;background:var(--hot);color:#221000;border-radius:9px;font-size:12px;padding:1px 7px}
@@ -12,11 +12,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible{
 .side h4{display:flex;justify-content:space-between;align-items:center;margin:12px 10px 4px;font-size:13px;font-weight:600;color:var(--muted)}.side h4 button{font-size:20px;line-height:1;min-width:28px;min-height:28px;color:var(--muted)}
 .side .row2{display:flex;align-items:center;position:relative}.side .item{flex:1;min-width:0;min-height:38px;padding:7px 34px 7px 10px;border-radius:10px;text-align:left;font-size:15px;color:#d5daee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .side .more{position:absolute;right:4px;min-width:30px;min-height:30px;border-radius:8px;color:var(--muted);opacity:0}.side .row2:hover .more,.side .more:focus-visible{opacity:1}@media(hover:none){.side .more{opacity:.8}}
-.side .foot{border-top:1px solid var(--line);padding-top:8px;margin-top:6px}.side .foot .circle{width:30px;height:30px;font-size:12px;background:var(--glow);color:#fff}
+.side .foot{border-top:1px solid var(--line);padding-top:8px;margin-top:6px}.side .foot .circle{width:30px;height:30px;font-size:12px;background:var(--glow);color:#1d0e00}
 .side .none{padding:6px 10px;color:var(--muted);font-size:14px}
 .menuBtn{display:none}.scrim{position:fixed;inset:0;background:rgba(3,5,14,.62);z-index:7}
 body.in .thread{z-index:5}body.in .sheet{z-index:9}body.in .thead{background:transparent}body.in .thread,body.in .sheet{background:radial-gradient(900px 500px at 78% -12%,rgba(106,44,255,.16),transparent 62%),var(--bg)}
-.m.user{background:linear-gradient(135deg,#5a22e6,#7b3bff)}.send{background:var(--glow)}
+.m.user{background:linear-gradient(135deg,#5a22e6,#7b3bff)}.send{background:var(--glow);color:#1d0e00}
 .jxchat #tBlob,.jxchat #back{display:none}.jxchat .m.assistant{background:transparent;padding:4px 2px;max-width:100%}
 .typing{display:flex;align-items:center;gap:9px}.typing i{width:14px;height:14px;border-radius:50%;background:var(--glow);animation:jx 1.1s ease-in-out infinite alternate}@keyframes jx{from{transform:scale(.6);opacity:.55}to{transform:scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){.typing i{animation:none}}
 /* start screen */
