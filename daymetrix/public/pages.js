@@ -27,7 +27,8 @@
   .pgHead{margin:6px 0 18px}.pgHead h1{font-size:28px;line-height:1.15;margin:0;overflow-wrap:anywhere;text-wrap:balance}.pgHead p{margin:8px 0 0;color:#b4b4b4;font-size:15px}
   .pgTop .sp{flex:1}.pgTop .act{background:#2c2c2c;border-radius:12px;padding:0 14px;font-size:14px;font-weight:600}
   .rich{white-space:normal;overflow-wrap:anywhere}.rich>*{margin:0 0 9px}.rich>*:last-child{margin-bottom:0}.rich h4{font-size:1.06em;margin-top:14px}.rich h4:first-child{margin-top:0}.rich ul,.rich ol{padding-left:20px}.rich li{margin:3px 0}.rich a{color:#93b4ff}.rich code{background:#0004;border-radius:4px;padding:1px 4px}
-  .rich .tw{overflow-x:auto}.rich table{border-collapse:collapse;font-size:.92em}.rich th,.rich td{border:1px solid #ffffff24;padding:5px 9px;text-align:left}
+  /* TABLE_PHONE_V1: a column is never narrower than its longest word. On a phone, two columns become cards and wider tables scroll inside their box. */
+  .rich .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}.rich .tw .c{overflow-wrap:break-word;word-break:normal}.rich table{border-collapse:collapse;font-size:.92em}.rich th,.rich td{border:1px solid #ffffff24;padding:5px 9px;text-align:left}
   .pgStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-bottom:12px}
   .pgStats>div{background:var(--panel);border-radius:16px;padding:14px 16px}.pgStats b{display:block;font-size:25px;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.pgStats span{color:#b4b4b4;font-size:13px}
   .pgB.tip{background:#16233f}.pgB.warning{background:#3a2c0c}.pgB.tip h3,.pgB.warning h3{color:var(--text)}
@@ -74,7 +75,7 @@
       if (/^\s*\|.*\|/.test(l) && /^[\s|:-]+$/.test(L[i + 1] || 'x') && /-/.test(L[i + 1])) {
         const head = cells(l); i += 2; const rows = [];
         while (i < L.length && /^\s*\|/.test(L[i])) rows.push(cells(L[i++]));
-        out.push(`<div class="tw"><table><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${head.map((_, k) => `<td>${inline(r[k] || '')}</td>`).join('')}</tr>`).join('')}</table></div>`); continue;
+        out.push(`<div class="tw ${head.length === 2 ? 'two' : head.length > 2 ? 'many' : ''}" ${head.length > 2 ? 'tabindex="0" role="region" aria-label="Table"' : ''}><table><tr>${head.map((c) => `<th><div class="c">${inline(c)}</div></th>`).join('')}</tr>${rows.map((r) => `<tr>${head.map((_, k) => `<td><div class="c">${inline(r[k] || '')}</div></td>`).join('')}</tr>`).join('')}</table></div>`); continue;
       }
       const li = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/;
       if ((m = li.exec(l))) {

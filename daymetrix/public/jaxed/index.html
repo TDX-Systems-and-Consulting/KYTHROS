@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0a0e1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -386,7 +386,7 @@ async function send() {
   }
   if (window.beforeSend) { try { await beforeSend(to); } catch (_) { toast('That didn\'t go through. Check your connection and try again.'); return; } }
   $('box').value = ''; $('box').style.height = ''; $('box').dispatchEvent(new Event('input'));
-  await db.collection(`users/${uid}/agents/${to}/messages`).add({ role: 'user', text: t, ...(files.length ? { files } : {}), at: firebase.firestore.FieldValue.serverTimestamp() });
+  await db.collection(`users/${uid}/agents/${to}/messages`).add({ role: 'user', text: t, ...(files.length ? { files } : {}), ...(matchMedia('(max-width:640px)').matches ? { phone: true } : {}), at: firebase.firestore.FieldValue.serverTimestamp() });
   db.doc(`users/${uid}/agents/${to}`).update({ lastText: 'You: ' + (t || (files[0].kind === 'image' ? 'Photo' : files[0].name)).slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
 }
 $('sendBtn').onclick = () => (window.stopNow && stopNow() ? 0 : send());
@@ -662,10 +662,10 @@ async function enablePush() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
-<script src="/pages.js?v=4"></script>
+<script src="/pages.js?v=5"></script>
 <script src="/jaxed/photos.js?v=2"></script>
 <script src="/jaxed/files.js?v=3"></script>
-<link rel="stylesheet" href="/jaxed/home.css?v=3">
-<script src="/jaxed/home.js?v=2"></script>
+<link rel="stylesheet" href="/jaxed/home.css?v=4">
+<script src="/jaxed/home.js?v=3"></script>
 </body>
 </html>

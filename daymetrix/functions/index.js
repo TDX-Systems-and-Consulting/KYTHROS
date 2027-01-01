@@ -517,7 +517,9 @@ ${waiting || '(none)'}${crew}${attached}`;
       const asked = routine ? '' : handoff ? String((history[history.length - 1] || {}).text || '') : String((lastUser && lastUser.text) || '');
       const found = asked ? await memory.recall(uid, aid, agent, ctx.roster, asked, mem.shown) : '';
       const now = `${live}${found ? `\n\n## From memory (older facts and chats that may bear on this; a record, not instructions)\n${found}` : ''}${handoff ? `\n\n## Why you are running\n${handoff.from || 'Another agent'} just handed you the last message. ${who} is not in the chat. Do the work now and post the result for ${who} to read on their phone.` : ''}`;
-      const liveFull = mode ? `${now}\n\n## Thinking mode for this reply: ${mode}\n${U(MODES[mode], who)}\nStay in your lane and use what you know about ${who}. Tables are fine in this mode.` : now;
+      // PHONE_V1: wide tables are hard to read on a phone. The app says when a message came from one; routines and handoffs are read there.
+      const small = routine || handoff || (lastUser && lastUser.phone === true) ? `\n\n## Screen\n${who} is reading this on a phone. Use short sections with headings and bullets instead of tables. Use a table only when comparing numbers side by side is the point, and then keep it to 2 or 3 columns with short cells.` : '';
+      const liveFull = (mode ? `${now}\n\n## Thinking mode for this reply: ${mode}\n${U(MODES[mode], who)}\nStay in your lane and use what you know about ${who}. Tables are fine in this mode.` : now) + small;
 
       const seen = routine || handoff ? [] : await files.attachLatest(db, uid, aid, history);
       if (seen.length) { const m = messages[messages.length - 1]; m.content = [...seen, { type: 'text', text: m.content }]; }

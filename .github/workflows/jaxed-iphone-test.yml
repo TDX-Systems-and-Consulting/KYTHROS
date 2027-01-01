@@ -1,0 +1,34 @@
+name: Jaxed iPhone test
+# Real Safari on an iPhone simulator, with a made-up account. Never deploys, uses no secrets.
+on: { push: { branches: ['iphone-test'] } }
+permissions: { contents: read }
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults: { run: { working-directory: daymetrix/tests/iphone } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Start the screens, before and after
+        run: |
+          mkdir -p shots /tmp/old && git -C "$GITHUB_WORKSPACE" archive 50a1e3f daymetrix/public | tar -x -C /tmp/old
+          nohup node serve.cjs /tmp/old/daymetrix/public 5081 >/tmp/a.log 2>&1 &
+          nohup node serve.cjs ../../public 5080 >/tmp/b.log 2>&1 &
+      - name: iPhone
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];x=[(k,i) for k,v in d.items() if 'iOS' in k for i in v if i['name'].startswith('iPhone 1') and 'Max' not in i['name'] and 'Plus' not in i['name']];k,i=sorted(x,key=lambda z:z[0])[-1];print(i['udid']);print(k,i['name'],file=sys.stderr)")
+          echo "UDID=$U" >> "$GITHUB_ENV"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b | tail -1
+      - name: Driver
+        run: npm i -g appium@2 && appium driver install xcuitest@9 && pip install Appium-Python-Client && (nohup appium >/tmp/appium.log 2>&1 &) && sleep 8
+      - run: python drive.py "$UDID" 5081 5080
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: iphone-shots, path: daymetrix/tests/iphone/shots }
+      - if: failure()
+        run: tail -60 /tmp/appium.log

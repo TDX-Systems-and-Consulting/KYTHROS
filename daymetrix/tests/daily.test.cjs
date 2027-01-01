@@ -221,7 +221,7 @@ test('chat formatting is real, and nothing a bot repeats can run', () => {
   const src = fs.readFileSync(path.join(__dirname, '../public/pages.js'), 'utf8'), a = src.indexOf('  const inline ='), z = src.indexOf('  // A column is numbers');
   const w = {}; vm.runInNewContext(src.slice(a, z), { window: w, esc: (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
   const h = w.rich('## Hi\n**Bold** text\n- one\n- two\n\n1. a\n\n2. b\n\n| A | B |\n|---|---|\n| 1 | 2 |');
-  for (const x of ['<h4>Hi</h4>', '<b>Bold</b>', '<li>one</li><li>two</li></ul>', '<li>a</li><li>b</li></ol>', '<td>2</td>']) assert.ok(h.includes(x), x);
+  for (const x of ['<h4>Hi</h4>', '<b>Bold</b>', '<li>one</li><li>two</li></ul>', '<li>a</li><li>b</li></ol>', '>2</div></td>']) assert.ok(h.includes(x), x);
   const e = w.rich('<img src=x onerror=alert(1)> [x](javascript:alert(1)) [y](https://a.co/"onmouseover="x) **<script>**');
   assert.doesNotMatch(e, /<img|<script|href="javascript|"onmouseover/);
   assert.equal(w.rich('5 * 3 * 2'), '<div class="rich"><p>5 * 3 * 2</p></div>');

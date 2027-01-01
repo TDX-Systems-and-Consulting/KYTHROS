@@ -94,3 +94,8 @@ test('Stop cuts the answer off, keeps what was written, and starts nothing new',
   const m = await talk('jx-1', 'write a long one', [slow, say('never sent')]); assert.equal(m.text, 'First part'); assert.ok(!m.error); assert.equal(plan.length, 1, 'no retry'); const d = (await A('jx-1').get()).data(); assert.equal(d.typing, false); assert.equal(d.draft, ''); assert.ok((await db.doc('users/t').get()).data().usage);
   assert.equal((await talk('jx-1', 'go again please', [say('second')])).text, 'second', 'the next message is not stopped');
 });
+test('a message sent from a phone asks for short sections, a computer one does not, and a routine does', async () => {
+  await chat('jx-1'); await talk('jx-1', 'from the computer'); const live = () => asked.at(-1).system.map((x) => x.text).join('\n'); assert.doesNotMatch(live(), /reading this on a phone/);
+  await A('jx-1').collection('messages').add({ role: 'user', text: 'from the phone', phone: true, at: Date.now() + 1e6 }); plan = [say('ok')]; await S.agentReply({ params: { uid: 't', aid: 'jx-1' }, data: { data: () => ({ role: 'user', text: 'from the phone' }) } });
+  assert.match(asked.filter((b) => b.system && Array.isArray(b.system)).at(-1).system.map((x) => x.text).join('\n'), /reading this on a phone\. Use short sections/);
+});

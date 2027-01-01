@@ -101,7 +101,7 @@
       if (k === 'copy') return navigator.clipboard.writeText(x.text).then(() => toast('Copied.'), () => toast('Could not copy.'));
       const turn = since(list), ask = turn[0]; redo = { chat: openId, ids: turn.map((y) => y._id) };
       if (k === 'pen') { $('box').value = ask.text; $('box').dispatchEvent(new Event('input')); drawRedo(); $('box').focus(); return; }
-      b.disabled = true; try { await beforeSend(openId); await db.collection(`users/${uid}/agents/${openId}/messages`).add({ role: 'user', text: ask.text, ...(ask.files ? { files: ask.files } : {}), at: FS.serverTimestamp() }); } catch (_) { $('box').value = ask.text; $('box').dispatchEvent(new Event('input')); toast('That didn\'t go through. Your message is back in the box.'); }
+      b.disabled = true; try { await beforeSend(openId); await db.collection(`users/${uid}/agents/${openId}/messages`).add({ role: 'user', text: ask.text, ...(ask.files ? { files: ask.files } : {}), ...(matchMedia('(max-width:640px)').matches ? { phone: true } : {}), at: FS.serverTimestamp() }); } catch (_) { $('box').value = ask.text; $('box').dispatchEvent(new Event('input')); toast('That didn\'t go through. Your message is back in the box.'); }
     }));
   };
   const Talk = window.SpeechRecognition || window.webkitSpeechRecognition; let ear = null;
@@ -117,6 +117,17 @@
   $('sFold').onclick = () => (matchMedia('(min-width:900px)').matches ? fold(true) : menu(false));
   document.querySelectorAll('.menuBtn').forEach((b) => (b.onclick = () => (matchMedia('(min-width:900px)').matches ? fold(false) : menu(true))));
   document.addEventListener('click', () => { if ($('sPop')) $('sPop').classList.add('hidden'); });
+  // ---- KEYBOARD_V1: iPhone keeps the page full height behind the keyboard, so the chat is sized to what is really visible ----
+  const M = $('msgs'), vv = window.visualViewport; let atEnd = true, kept = 0;
+  new MutationObserver(() => { const on = !$('thread').classList.contains('hidden'); if (on === document.body.classList.contains('chatting')) return; if (on) kept = window.scrollY; document.body.classList.toggle('chatting', on); if (!on) window.scrollTo(0, kept); }).observe($('thread'), { attributes: true, attributeFilter: ['class'] });
+  M.addEventListener('scroll', () => { atEnd = M.scrollHeight - M.scrollTop - M.clientHeight < 80; }, { passive: true });
+  // The box growing or the keyboard opening makes the messages shorter. Whoever was reading the newest one still sees it.
+  new ResizeObserver(() => { if (atEnd && M.querySelector('.m')) M.scrollTop = 1e9; }).observe(M);
+  const fit = () => {
+    const kb = vv.scale < 1.05 && window.innerHeight - vv.height > 120, b = document.body;
+    b.style.setProperty('--vvh', `${vv.height}px`); b.style.setProperty('--vvt', `${vv.offsetTop}px`); b.classList.toggle('kb', kb);
+  };
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
   // Opening a bot from the Crew list keeps the sidebar in step.
   const open0 = openThread; openThread = function (id) { if (redo) { redo = null; $('box').value = ''; drawRedo(); } if (ear) ear.stop(); open0(id); const a = agents.find((x) => x.id === id); if (a && a.kind !== 'chat') { where = 'crew'; } $('box').placeholder = a && a.kind !== 'chat' ? `Message ${a.name}` : 'Ask Jaxed anything'; drawSide(); };
   $('back').onclick = () => go('crew', leave);
