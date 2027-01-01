@@ -8,7 +8,7 @@ udid,old,new=sys.argv[1:4]; bad=0
 def ok(n,c,x=''):
     global bad; bad+=not c; print(('PASS ' if c else 'FAIL ')+n+('' if c else ' :: '+json.dumps(x)),flush=True)
 o=XCUITestOptions(); o.browser_name='Safari'; o.udid=udid
-for k,v in {'noReset':True,'connectHardwareKeyboard':False,'forceSimulatorSoftwareKeyboardPresence':True,'nativeWebTap':True,'wdaLaunchTimeout':600000,'wdaConnectionTimeout':600000,'simulatorStartupTimeout':600000,'webviewConnectTimeout':90000,'newCommandTimeout':600,'showXcodeLog':False}.items(): o.set_capability(k,v)
+for k,v in {'noReset':True,'connectHardwareKeyboard':False,'forceSimulatorSoftwareKeyboardPresence':True,'wdaLaunchTimeout':600000,'wdaConnectionTimeout':600000,'simulatorStartupTimeout':600000,'webviewConnectTimeout':90000,'newCommandTimeout':600,'showXcodeLog':False}.items(): o.set_capability(k,v)
 for n in range(3):
     try: d=webdriver.Remote(options=o,client_config=AppiumClientConfig(remote_server_addr='http://127.0.0.1:4723',timeout=900)); break
     except Exception as e: print('no session yet',str(e)[:200],flush=True); time.sleep(10)
@@ -17,8 +17,22 @@ def el(q):
 js=d.execute_script; shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
 M="""const r=q=>{const e=[...document.querySelectorAll(q)].pop(),b=e&&e.getBoundingClientRect();return b?[Math.round(b.top),Math.round(b.bottom)]:null},v=visualViewport,m=document.querySelector('#msgs');
 return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
-def tap_box():
-    el('#box').click(); time.sleep(3)
+def box(text=None):
+    # A finger tap on the message box itself, outside the page, so iOS opens its own keyboard.
+    web=d.current_context; d.switch_to.context('NATIVE_APP')
+    try:
+        e=None
+        for _ in range(4):
+            r=d.find_elements('-ios predicate string',"type == 'XCUIElementTypeTextView' AND visible == 1")
+            if r: e=r[-1]; break
+            time.sleep(2)
+        if e is None: print('no text box in',d.page_source[:6000],flush=True); raise RuntimeError('message box not found')
+        if isinstance(e,dict): e=WebElement(d,next(iter(e.values())))
+        if text: e.send_keys(text)
+        else: q=e.rect; d.execute_script('mobile: tap',{'x':q['x']+q['width']/2,'y':q['y']+q['height']/2})
+        time.sleep(3); print('keyboard up:',d.execute_script('mobile: isKeyboardShown'),flush=True)
+    finally: d.switch_to.context(web)
+tap_box=box
 def openit(port):
     d.get(f'http://127.0.0.1:{port}/jaxed/'); time.sleep(5); js("openThread('jx-1')"); time.sleep(3)
 try:
@@ -29,8 +43,8 @@ try:
     js("document.querySelector('#msgs').scrollTop=1e9"); time.sleep(1); tap_box(); shot('3_keyboard_open'); s=js(M); print('open',json.dumps(s),flush=True)
     sit=lambda s: 0<=s['h']+s['t']-s['box'][1]<=16 and abs(s['thread'][0]-s['t'])<=2 and abs(s['thread'][1]-s['h']-s['t'])<=2
     ok('the real keyboard is open',s['focus']=='box' and s['inner']-s['h']>120 or 'kb' in s['cls'],s); ok('message box sits right on top of the keyboard',sit(s),s); ok('newest message is visible above the box',s['last'][1]<=s['compose'][0]+2 and s['fromEnd']<=3,s); ok('Crew list is hidden',s['home']=='none',s)
-    el('#box').send_keys('Typing on the real keyboard so the box grows to a few lines, to be sure it stays where it belongs.'); time.sleep(2); shot('4_typing'); s=js(M); ok('still right while typing',sit(s) and s['fromEnd']<=3,s)
-    el('#sendBtn').click(); time.sleep(4); shot('5_sent'); s=js(M); ok('the new answer shows after sending',s['last'][1]<=s['compose'][0]+2 and 'newest answer' in js("return document.querySelector('#msgs').innerText"),s)
+    box('Typing on the real keyboard so the box grows to a few lines, to be sure it stays where it belongs.'); time.sleep(2); shot('4_typing'); s=js(M); ok('still right while typing',sit(s) and s['fromEnd']<=3,s)
+    js("document.querySelector('#sendBtn').click()"); time.sleep(4); shot('5_sent'); s=js(M); ok('the new answer shows after sending',s['last'][1]<=s['compose'][0]+2 and 'newest answer' in js("return document.querySelector('#msgs').innerText"),s)
     js("document.activeElement.blur()"); time.sleep(2); shot('6_keyboard_closed'); s=js(M); ok('back to full height when the keyboard closes','kb' not in s['cls'] and s['inner']-s['box'][1]<60,s)
 except Exception as e:
     ok('finished',False,str(e)[:600]); 
