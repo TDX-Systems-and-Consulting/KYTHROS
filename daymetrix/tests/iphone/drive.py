@@ -1,6 +1,7 @@
 # Drives real Safari on an iPhone simulator with real taps, so the real keyboard opens.
 import sys,time,json
 from appium import webdriver
+from selenium.webdriver.remote.webelement import WebElement
 from appium.options.ios import XCUITestOptions
 from appium.webdriver.client_config import AppiumClientConfig
 udid,old,new=sys.argv[1:4]; bad=0
@@ -8,12 +9,16 @@ def ok(n,c,x=''):
     global bad; bad+=not c; print(('PASS ' if c else 'FAIL ')+n+('' if c else ' :: '+json.dumps(x)),flush=True)
 o=XCUITestOptions(); o.browser_name='Safari'; o.udid=udid
 for k,v in {'noReset':True,'connectHardwareKeyboard':False,'forceSimulatorSoftwareKeyboardPresence':True,'nativeWebTap':True,'wdaLaunchTimeout':600000,'wdaConnectionTimeout':600000,'simulatorStartupTimeout':600000,'webviewConnectTimeout':90000,'newCommandTimeout':600,'showXcodeLog':False}.items(): o.set_capability(k,v)
-d=webdriver.Remote(options=o,client_config=AppiumClientConfig(remote_server_addr='http://127.0.0.1:4723',timeout=900))
+for n in range(3):
+    try: d=webdriver.Remote(options=o,client_config=AppiumClientConfig(remote_server_addr='http://127.0.0.1:4723',timeout=900)); break
+    except Exception as e: print('no session yet',str(e)[:200],flush=True); time.sleep(10)
+def el(q):
+    e=d.find_element('css selector',q); return WebElement(d,next(iter(e.values()))) if isinstance(e,dict) else e
 js=d.execute_script; shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
 M="""const r=q=>{const e=[...document.querySelectorAll(q)].pop(),b=e&&e.getBoundingClientRect();return b?[Math.round(b.top),Math.round(b.bottom)]:null},v=visualViewport,m=document.querySelector('#msgs');
 return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
 def tap_box():
-    d.find_element('css selector','#box').click(); time.sleep(3)
+    el('#box').click(); time.sleep(3)
 def openit(port):
     d.get(f'http://127.0.0.1:{port}/jaxed/'); time.sleep(5); js("openThread('jx-1')"); time.sleep(3)
 try:
@@ -24,11 +29,16 @@ try:
     js("document.querySelector('#msgs').scrollTop=1e9"); time.sleep(1); tap_box(); shot('3_keyboard_open'); s=js(M); print('open',json.dumps(s),flush=True)
     sit=lambda s: 0<=s['h']+s['t']-s['box'][1]<=16 and abs(s['thread'][0]-s['t'])<=2 and abs(s['thread'][1]-s['h']-s['t'])<=2
     ok('the real keyboard is open',s['focus']=='box' and s['inner']-s['h']>120 or 'kb' in s['cls'],s); ok('message box sits right on top of the keyboard',sit(s),s); ok('newest message is visible above the box',s['last'][1]<=s['compose'][0]+2 and s['fromEnd']<=3,s); ok('Crew list is hidden',s['home']=='none',s)
-    d.find_element('css selector','#box').send_keys('Typing on the real keyboard so the box grows to a few lines, to be sure it stays where it belongs.'); time.sleep(2); shot('4_typing'); s=js(M); ok('still right while typing',sit(s) and s['fromEnd']<=3,s)
-    d.find_element('css selector','#sendBtn').click(); time.sleep(4); shot('5_sent'); s=js(M); ok('the new answer shows after sending',s['last'][1]<=s['compose'][0]+2 and 'newest answer' in js("return document.querySelector('#msgs').innerText"),s)
+    el('#box').send_keys('Typing on the real keyboard so the box grows to a few lines, to be sure it stays where it belongs.'); time.sleep(2); shot('4_typing'); s=js(M); ok('still right while typing',sit(s) and s['fromEnd']<=3,s)
+    el('#sendBtn').click(); time.sleep(4); shot('5_sent'); s=js(M); ok('the new answer shows after sending',s['last'][1]<=s['compose'][0]+2 and 'newest answer' in js("return document.querySelector('#msgs').innerText"),s)
     js("document.activeElement.blur()"); time.sleep(2); shot('6_keyboard_closed'); s=js(M); ok('back to full height when the keyboard closes','kb' not in s['cls'] and s['inner']-s['box'][1]<60,s)
 except Exception as e:
     ok('finished',False,str(e)[:600]); 
     try: shot('fail')
     except Exception: pass
-d.quit(); print(f'{bad} failed'); sys.exit(1 if bad else 0)
+d.quit(); 
+import glob,subprocess,base64
+for f in sorted(glob.glob('shots/*.png')):
+    subprocess.run(['sips','-s','format','jpeg','-s','formatOptions','60','--resampleWidth','430',f,'--out','/tmp/o.jpg'],capture_output=True); b=base64.b64encode(open('/tmp/o.jpg','rb').read()).decode()
+    for i in range(0,len(b),4000): print('SHOT',f[6:-4],b[i:i+4000],flush=True)
+print(f'{bad} failed'); sys.exit(1 if bad else 0)
