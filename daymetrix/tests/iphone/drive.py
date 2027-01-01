@@ -18,7 +18,7 @@ port=new
 def js(c): return json.loads(urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/_ask',data=c.encode()),timeout=40).read())
 shot=lambda n: d.get_screenshot_as_file(f'shots/{n}.png')
 M="""const r=q=>{const e=[...document.querySelectorAll(q)].pop(),b=e&&e.getBoundingClientRect();return b?[Math.round(b.top),Math.round(b.bottom)]:null},v=visualViewport,m=document.querySelector('#msgs');
-return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
+return{h:Math.round(v.height),t:Math.round(v.offsetTop),inner:innerHeight,focus:document.activeElement.id,box:r('#cbox'),thread:r('.thread'),last:r('#msgs .m'),compose:r('.compose'),head:r('.thead'),fromEnd:Math.round(m.scrollHeight-m.scrollTop-m.clientHeight),home:getComputedStyle(document.querySelector('#home')).display,cls:document.body.className}"""
 def box(text=None):
     # A finger tap on the message box itself, so iOS opens its own keyboard.
     e=None
@@ -44,13 +44,17 @@ def openit(p):
         print('page not answering yet',flush=True)
     js("openThread('jx-1')"); time.sleep(3)
 try:
-    openit(old); tap_box(); shot('0_before_fix_keyboard'); print('before fix',json.dumps(js(M)),flush=True)
+    openit(old); time.sleep(4)
+    for x in d.find_elements('-ios predicate string',"type == 'XCUIElementTypeButton' AND (name CONTAINS[c] 'close' OR label CONTAINS[c] 'close')"):
+        try: WebElement(d,next(iter(x.values()))).click() if isinstance(x,dict) else x.click(); time.sleep(1)
+        except Exception: pass
+    tap_box(); shot('0_before_fix_keyboard'); print('before fix',json.dumps(js(M)),flush=True)
     openit(new); shot('1_end_of_chat'); js("document.querySelector('.tw.many').scrollIntoView()"); time.sleep(1); shot('2_tables')
     t=js("const t=document.querySelector('.tw.many'),c=t.querySelector('tr:nth-child(2) td .c'),r=document.createRange();r.selectNodeContents(c);return{w:c.getBoundingClientRect().width,lines:r.getClientRects().length,scrolls:t.scrollWidth>t.clientWidth+10,card:getComputedStyle(document.querySelector('.tw.two td')).display,page:document.documentElement.scrollWidth<=innerWidth}")
     ok('tables: whole words, wide one scrolls in its box, two columns are cards',t['w']>60 and t['lines']<=2 and t['scrolls'] and t['card']=='block' and t['page'],t)
     js("document.querySelector('#msgs').scrollTop=1e9"); time.sleep(1); tap_box(); shot('3_keyboard_open'); s=js(M); print('open',json.dumps(s),flush=True)
-    sit=lambda s: 0<=s['h']+s['t']-s['box'][1]<=16 and abs(s['thread'][0]-s['t'])<=2 and abs(s['thread'][1]-s['h']-s['t'])<=2
-    ok('the real keyboard is open',s['focus']=='box' and s['inner']-s['h']>120 or 'kb' in s['cls'],s); ok('message box sits right on top of the keyboard',sit(s),s); ok('newest message is visible above the box',s['last'][1]<=s['compose'][0]+2 and s['fromEnd']<=3,s); ok('Crew list is hidden',s['home']=='none',s)
+    sit=lambda s: 0<=s['h']-s['box'][1]<=16 and abs(s['thread'][0])<=2 and abs(s['thread'][1]-s['h'])<=2 and s['head'][0]>=-2
+    ok('the real keyboard is open',s['focus']=='box' and 'kb' in s['cls'] and s['h']<500,s); ok('message box sits on the keyboard, top bar still on screen',sit(s),s); ok('newest message is visible above the box',s['last'][1]<=s['compose'][0]+2 and s['fromEnd']<=3,s); ok('Crew list is hidden',s['home']=='none',s)
     box('Typing on the real keyboard so the box grows to a few lines, to be sure it stays where it belongs.'); time.sleep(2); shot('4_typing'); s=js(M); ok('still right while typing',sit(s) and s['fromEnd']<=3,s)
     js("document.querySelector('#sendBtn').click()"); time.sleep(4); shot('5_sent'); s=js(M); ok('the new answer shows after sending',s['last'][1]<=s['compose'][0]+2 and 'newest answer' in js("return document.querySelector('#msgs').innerText"),s)
     js("document.activeElement.blur()"); time.sleep(2); shot('6_keyboard_closed'); s=js(M); ok('back to full height when the keyboard closes','kb' not in s['cls'] and s['inner']-s['box'][1]<60,s)

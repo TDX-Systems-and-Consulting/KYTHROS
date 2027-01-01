@@ -124,7 +124,8 @@
   // The box growing or the keyboard opening makes the messages shorter. Whoever was reading the newest one still sees it.
   new ResizeObserver(() => { if (atEnd && M.querySelector('.m')) M.scrollTop = 1e9; }).observe(M);
   const fit = () => {
-    const kb = vv.scale < 1.05 && window.innerHeight - vv.height > 120, b = document.body;
+    // iPhone shrinks innerHeight along with the visible part, so compare with the page's own full height.
+    const full = Math.max(window.innerHeight, document.documentElement.clientHeight), kb = vv.scale < 1.05 && full - vv.height > 120, b = document.body;
     b.style.setProperty('--vvh', `${vv.height}px`); b.style.setProperty('--vvt', `${vv.offsetTop}px`); b.classList.toggle('kb', kb);
   };
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
