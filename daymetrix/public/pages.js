@@ -68,6 +68,8 @@
       const l = L[i];
       if (!l.trim()) { i++; continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { i++; continue; }
+      if ((m = /^\s*```(\w*)/.exec(l))) { const code = []; i++; while (i < L.length && !/^\s*```\s*$/.test(L[i])) code.push(L[i++]); i++; out.push(`<div class="codeBox"><div><span>${esc(m[1] || 'text')}</span><button class="codeCopy">Copy</button></div><pre><code>${esc(code.join('\n'))}</code></pre></div>`); continue; }
+      if (/^\s*>/.test(l)) { const q = []; while (i < L.length && /^\s*>/.test(L[i])) q.push(L[i++].replace(/^\s*>\s?/, '')); out.push(`<blockquote>${window.rich(q.join('\n'))}</blockquote>`); continue; }
       if ((m = /^\s*#{1,6}\s+(.*)/.exec(l))) { out.push(`<h4>${inline(m[1])}</h4>`); i++; continue; }
       if (/^\s*\|.*\|/.test(l) && /^[\s|:-]+$/.test(L[i + 1] || 'x') && /-/.test(L[i + 1])) {
         const head = cells(l); i += 2; const rows = [];
@@ -80,7 +82,7 @@
         while (i < L.length && (m = li.exec(L[i])) && !!m[2] === num) { items.push(inline(m[3])); i++; if (!(L[i] || '').trim() && li.test(L[i + 1] || '') && !!li.exec(L[i + 1])[2] === num) i++; }
         out.push(num ? `<ol start="${+start}">${items.map((x) => `<li>${x}</li>`).join('')}</ol>` : `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`); continue;
       }
-      const p = []; while (i < L.length && L[i].trim() && !/^\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s|\|.*\|)/.test(L[i])) p.push(inline(L[i++]));
+      const p = []; while (i < L.length && L[i].trim() && !/^\s*(#{1,6}\s|>|```|[-*•]\s|\d+[.)]\s|\|.*\|)/.test(L[i])) p.push(inline(L[i++]));
       if (!p.length) p.push(inline(L[i++]));
       out.push(`<p>${p.join('<br>')}</p>`);
     }

@@ -9,10 +9,10 @@
   .fchips{display:flex;flex-wrap:wrap;gap:8px;max-width:86%}.fchips.mine{align-self:flex-end;justify-content:flex-end}
   .fchip{border:1px solid var(--line);background:var(--field);color:var(--text);border-radius:14px;padding:11px 14px;font-weight:600;text-align:left;font-size:15px;min-height:44px;overflow-wrap:anywhere}.fchip small{display:block;color:var(--muted);font-weight:400}.fchip.pic{padding:0;overflow:hidden;line-height:0}.fchip.pic img{width:150px;height:150px;object-fit:cover}.fchip.doc{border-color:var(--accent)}
   .job .bar{height:8px;border-radius:4px;background:var(--field);overflow:hidden;margin:10px 0 6px}.job .bar i{display:block;height:100%;background:var(--accent);transition:width .4s}` }));
-  const box = document.querySelector('.compose');
-  const btn = Object.assign(document.createElement('button'), { className: 'clip', id: 'clipBtn', textContent: '📎', title: 'Add photos or files' }); btn.setAttribute('aria-label', 'Add photos or files');
-  box.insertBefore(btn, $('box'));
-  const tray = Object.assign(document.createElement('div'), { className: 'tray hidden', id: 'tray' }); box.parentNode.insertBefore(tray, box);
+  const box = $('cbox');
+  const btn = Object.assign(document.createElement('button'), { className: 'cbtn', id: 'clipBtn', innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', title: 'Add photos or files' }); btn.setAttribute('aria-label', 'Add photos or files');
+  $('modeBtn').before(btn);
+  const tray = Object.assign(document.createElement('div'), { className: 'tray hidden', id: 'tray' }); box.prepend(tray);
 
   const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('That file could not be read.')); r.readAsDataURL(blob); });
   function draw(bmp, max, q, square) {

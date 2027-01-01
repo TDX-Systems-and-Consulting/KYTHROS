@@ -2,7 +2,7 @@
 // three tries one short line says the update will come later, and it keeps trying each hour until the evening.
 const FAST = [5, 15], TELL_AT = 3, MAX_TRIES = 12, MIN = 60000;
 // Tools that only look things up. After anything else has run, a retry could do it twice, so there is none.
-const READS = new Set(['search_memory', 'routine_list', 'open_file', 'page_read', 'page_list', 'gmail_search', 'gmail_read', 'gmail_read_message', 'gmail_thread', 'calendar_events', 'calendar_list',
+const READS = new Set(['search_memory', 'read_memory', 'routine_list', 'open_file', 'page_read', 'page_list', 'gmail_search', 'gmail_read', 'gmail_read_message', 'gmail_thread', 'calendar_events', 'calendar_list',
   'jobsmetrix_pipeline', 'jobsmetrix_jobs', 'jobsmetrix_job', 'jobsmetrix_estimate', 'jobsmetrix_todos', 'jobsmetrix_schedule', 'jobsmetrix_quick_captures']);
 const later = (name) => `Your "${name}" update isn't ready yet. I'll send it as soon as it is.`;
 const gaveUp = (name) => `I couldn't finish "${name}" on this run, and part of it may already be done. Ask me about it and I'll check and finish it.`;

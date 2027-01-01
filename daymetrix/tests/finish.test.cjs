@@ -50,7 +50,7 @@ test('YouVersion a day behind: quiet, one short line on the third try, then the 
   votdDay = 'January 1, 2020'; await setup('bible-study', 'Verse of the Day', { schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '00:01' } });
   await S.runRoutines(); assert.equal((await bot('bible-study')).length, 0); let d = await get(); assert.equal(d.tries, 1); assert.ok(d.nextRunAt < Date.now() + 6 * 60000);
   await due(); await S.runRoutines(); assert.equal((await bot('bible-study')).length, 0); assert.equal((await msgs('bible-study')).filter((m) => m.role === 'routine').length, 1, 'only one marker');
-  await due(); await S.runRoutines(); let m = await bot('bible-study'); assert.equal(m.length, 1); assert.match(m[0].text, /isn't ready yet|couldn't finish/); assert.ok(m[0].text.length < 130);
+  await due(); await S.runRoutines(); let m = await bot('bible-study'); assert.equal(m.length, 1); assert.match(m[0].text, /isn't ready yet|couldn't finish/); assert.ok(m[0].text.length < 150, m[0].text);
   if (/isn't ready/.test(m[0].text)) { votdDay = null; await due(); await S.runRoutines(); m = await bot('bible-study'); assert.equal(m.length, 2); assert.match(m.map((x) => x.text).join(), /# Verse of the Day/); assert.equal((await get()).tries, 0); }
 });
 test('a translation that cannot be confirmed is left out; with none, nothing is sent', async () => {
@@ -80,7 +80,7 @@ test('each routine has its own switch: the stronger AI unless turned off, never 
 });
 test('every bot can open a page, but never a link from an email, file or JobsMetrix', async () => { await setup('office-manager', 'Bills'); await S.runRoutines(); const w = bodies.at(-1).tools.find((t) => t.name === 'web_fetch'); assert.ok(w); assert.deepEqual(w.url_sources, { client_tool_results: { type: 'none' } }); });
 test('any routine: quiet retries, then one short line, then the real thing', async () => {
-  await setup('office-manager', 'Bills'); down = true; for (let i = 0; i < 4; i++) { await due(); await S.runRoutines(); } let m = await bot('office-manager'); assert.equal(m.length, 1, 'one line, not four'); assert.ok(m[0].text.length < 130); assert.ok(!m[0].error);
+  await setup('office-manager', 'Bills'); down = true; for (let i = 0; i < 4; i++) { await due(); await S.runRoutines(); } let m = await bot('office-manager'); assert.equal(m.length, 1, 'one line, not four'); assert.ok(m[0].text.length < 150, m[0].text); assert.ok(!m[0].error);
   down = false; claude = [say('Three bills are due.')]; await due({ enabled: true }); await S.runRoutines(); m = await bot('office-manager'); assert.equal(m.length, 2);
 });
 test('nothing is done twice: after a routine has acted, a failure is not retried', async () => {

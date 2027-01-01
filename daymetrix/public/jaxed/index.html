@@ -164,10 +164,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div class="t"><b id="tName"></b><span id="tSub"></span></div>
     </div>
     <div class="msgs" id="msgs"></div>
-    <div class="compose">
-      <button class="modeBtn" id="modeBtn" aria-label="Thinking modes" title="Thinking modes">⚡</button>
-      <textarea id="box" rows="1" placeholder="Message"></textarea>
-      <button class="send" id="sendBtn" aria-label="Send">↑</button>
+    <div class="compose"><div class="cbox" id="cbox">
+      <textarea id="box" rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <div class="cbar">
+        <button class="cbtn" id="modeBtn" title="Thinking modes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>Modes</span></button>
+        <span style="flex:1"></span>
+        <button class="cbtn hidden" id="micBtn" aria-label="Talk instead of typing" title="Talk instead of typing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>
+        <button class="send" id="sendBtn" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div></div>
+      <div class="asks" id="asks"></div>
     </div>
   </div>
 
@@ -356,16 +361,16 @@ function openThread(id) {
       m.role === 'routine' ? `<div class="m handoff">⏰ ${esc(m.name || 'Routine')}</div>` :
       m.role === 'handoff'
         ? `<div class="m handoff">↔ From ${esc(m.from || 'another agent')}: ${esc(m.text)}</div>`
-        : `${m.role === 'user' ? fileChips(m) : ''}${m.text ? `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>` : ''}${m.role === 'assistant' ? pageButtons(m) + fileChips(m) : ''}`).join('')
+        : `${m.role === 'user' ? fileChips(m) : ''}${m.text ? `<div class="m ${m.role === 'user' ? 'user' : 'assistant'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? rich(m.text) : esc(m.text)}</div>` : ''}${m.role === 'assistant' ? pageButtons(m) + fileChips(m) : ''}${window.msgTools ? msgTools(m, list, typing) : ''}`).join('')
       + approvals.filter((p) => p.agent === id).slice().reverse().map(cardHtml).join('') + jobCards(id) + (typing ? (draft ? `<div class="m assistant draft">${rich(draft)}</div>` : '') + `<div class="typing"><i></i>${esc(doing || (draft ? 'Writing' : 'Thinking'))}…</div>` : '');
-    wireCards($('msgs')); wireFiles($('msgs'));
+    wireCards($('msgs')); wireFiles($('msgs')); if (window.afterDraw) afterDraw(a, list, typing);
     $('msgs').scrollTop = !list.length && jx ? 0 : stuck ? 1e9 : was;
     if (!list.length && jx && window.wireStart) wireStart(a);
     document.querySelectorAll('#msgs [data-open]').forEach((b) => (b.onclick = () => openPage(b.dataset.open)));
     document.querySelectorAll('#msgs .starter').forEach((b) => (b.onclick = () => { $('box').value = b.dataset.t; send(); }));
   };
   redrawThread = draw;
-  unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => d.data()); draw(); });
+  unsubMsgs = db.collection(`users/${uid}/agents/${id}/messages`).orderBy('at').limitToLast(200).onSnapshot((s) => { list = s.docs.map((d) => ({ ...d.data(), _id: d.id })); draw(); });
   unsubAgent = db.doc(`users/${uid}/agents/${id}`).onSnapshot((s) => { const x = s.data() || {}; typing = isTyping(x); draft = typing ? x.draft || '' : ''; doing = typing ? x.doing || '' : ''; if (jx) $('tName').textContent = x.title || a.title || 'New chat'; draw(); if ((s.data() || {}).unread) s.ref.update({ unread: 0 }).catch(() => {}); });
   if (!jx || matchMedia('(hover:hover)').matches) setTimeout(() => $('box').focus(), 50);
 }
@@ -379,11 +384,12 @@ async function send() {
     sending = true; $('sendBtn').disabled = true; toast('Sending…');
     try { files = await uploadPicked(to); } catch (e) { toast('Those files didn\'t send. Check your connection and try again.'); return; } finally { sending = false; $('sendBtn').disabled = false; }
   }
-  $('box').value = ''; $('box').style.height = '';
+  if (window.beforeSend) { try { await beforeSend(to); } catch (_) { toast('That didn\'t go through. Check your connection and try again.'); return; } }
+  $('box').value = ''; $('box').style.height = ''; $('box').dispatchEvent(new Event('input'));
   await db.collection(`users/${uid}/agents/${to}/messages`).add({ role: 'user', text: t, ...(files.length ? { files } : {}), at: firebase.firestore.FieldValue.serverTimestamp() });
   db.doc(`users/${uid}/agents/${to}`).update({ lastText: 'You: ' + (t || (files[0].kind === 'image' ? 'Photo' : files[0].name)).slice(0, 140), lastAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
 }
-$('sendBtn').onclick = send;
+$('sendBtn').onclick = () => (window.stopNow && stopNow() ? 0 : send());
 const MODES_UI = [
   ['Thinking Partner', 'Asks you the 3 questions that matter before answering'],
   ['Ruthless Critic', 'Finds the 5 biggest weaknesses in your idea'],
@@ -411,7 +417,7 @@ $('modeBtn').onclick = () => {
   });
 };
 $('box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
-$('box').addEventListener('input', () => { $('box').style.height = ''; $('box').style.height = Math.min($('box').scrollHeight, 140) + 'px'; });
+$('box').addEventListener('input', () => { $('box').style.height = ''; $('box').style.height = Math.min($('box').scrollHeight, 260) + 'px'; });
 
 function sheet(html) { sheetIsCards = false; $('sheetIn').innerHTML = html; $('sheet').classList.remove('hidden'); const c = $('sheetClose'); if (c) c.onclick = () => $('sheet').classList.add('hidden'); }
 // APPROVALS_V2: a card says what the button does. The server does the action, once, exactly as shown.
@@ -451,17 +457,23 @@ function showCards() {
 $('addBtn').onclick = showCards;
 // MEMORY_V2: rules on top (every bot always follows them), then facts, with a search box.
 async function showBrain() {
-  const [r, s] = await Promise.all([db.collection(`users/${uid}/brain`).where('rule', '==', true).get(), db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(1000).get()]);
-  const row = (d) => { const f = d.data(); return `<div class="fact" data-t="${esc(String(f.text || '').toLowerCase())}"><div>${esc(f.text)}<br><small>${esc(f.byName || '')}${f.auto ? ' · learned from chat' : ''} · ${when(f.at)}</small></div><span style="white-space:nowrap"><button data-pin="${d.id}" data-on="${f.rule ? 1 : ''}" title="${f.rule ? 'Make it an ordinary fact' : 'Make it a rule every bot always follows'}" aria-label="${f.rule ? 'Stop using as a rule' : 'Make it a rule'}" style="${f.rule ? '' : 'opacity:.4'}">📌</button> <button data-f="${d.id}" aria-label="Forget this">✕</button></span></div>`; };
-  const facts = s.docs.filter((d) => !d.data().rule && !d.data().replacedBy), rules = r.docs.filter((d) => !d.data().replacedBy);
-  sheet(`<h2>Shared brain <button id="sheetClose" style="font-size:26px">×</button></h2>
-    <p style="color:var(--muted);font-size:14px;margin-top:0">What every non-private bot knows. 📌 makes something a rule every bot always follows. ✕ forgets it.</p>
-    <input id="factFind" placeholder="Search ${facts.length + rules.length} saved facts" aria-label="Search saved facts" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:var(--field);color:inherit;border:1px solid var(--line);font-size:16px">
-    <h3 style="margin:16px 0 0">Rules</h3>${rules.map(row).join('') || '<div class="empty" style="padding:10px 0">No rules yet. Tell any bot "from now on, always…" or tap 📌 on a fact.</div>'}
-    <h3 style="margin:16px 0 0">Facts</h3>${facts.map(row).join('') || '<div class="empty">Empty.</div>'}`);
-  $('factFind').oninput = () => { const q = $('factFind').value.toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('.fact[data-t]').forEach((x) => (x.style.display = q.every((w) => x.dataset.t.includes(w)) ? '' : 'none')); };
-  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { try { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); } catch (_) { toast('Not removed. Check your connection and try again.'); } }));
-  document.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { try { await db.doc(`users/${uid}/brain/${b.dataset.pin}`).update({ rule: !b.dataset.on }); toast(b.dataset.on ? 'Back to an ordinary fact.' : 'Now a rule every bot follows.'); showBrain(); } catch (_) { toast('Not saved. Check your connection and try again.'); } }));
+  const [r, s] = await Promise.all([db.collection(`users/${uid}/brain`).where('rule', '==', true).get(), db.collection(`users/${uid}/brain`).orderBy('at', 'desc').limit(5000).get()]);
+  const row = (d) => { const f = d.data(); return `<div class="fact" data-t="${esc(String(`${f.text || ''} ${f.about || ''}`).toLowerCase())}"><div class="ft"><span>${esc(f.text)}</span><br><small>${f.auto ? 'Learned from a chat' : esc(f.byName || '')} · ${when(f.at)}</small></div><span class="fb"><button data-edit="${d.id}">Edit</button><button data-pin="${d.id}" data-on="${f.rule ? 1 : ''}">${f.rule ? 'Make a fact' : 'Make a rule'}</button><button data-f="${d.id}">Forget</button></span></div>`; };
+  const facts = s.docs.filter((d) => !d.data().rule && !d.data().replacedBy), rules = r.docs.filter((d) => !d.data().replacedBy), groups = new Map();
+  for (const d of facts) { const n = d.data().about || 'Not filed yet', k = n.toLowerCase(); if (!groups.has(k)) groups.set(k, { n, docs: [] }); groups.get(k).docs.push(d); }
+  const list = [...groups.values()].sort((a, b) => (a.n === 'Not filed yet') - (b.n === 'Not filed yet') || a.n.localeCompare(b.n));
+  sheet(`<h2>Memory <button id="sheetClose" style="font-size:26px" aria-label="Close">×</button></h2>
+    <p style="color:var(--muted);margin-top:0">What Jaxed and your bots know. It saves what matters as you talk. You can also say "remember this" or "forget that" in any chat.</p>
+    <input id="factFind" placeholder="Search ${facts.length + rules.length} memories" aria-label="Search memories" style="width:100%;box-sizing:border-box;border-radius:12px;padding:12px 14px;background:var(--field);color:inherit;border:1px solid var(--line);font-size:16px">
+    <details class="mf" open><summary>Rules Jaxed always follows <small>${rules.length}</small></summary>${rules.map(row).join('') || '<div class="empty" style="padding:10px 0">No rules yet. Say "from now on, always…" in any chat.</div>'}</details>
+    ${list.map((g) => `<details class="mf"><summary>${esc(g.n)} <small>${g.docs.length}</small></summary>${g.docs.map(row).join('')}</details>`).join('') || '<div class="empty">Nothing saved yet.</div>'}`);
+  $('factFind').oninput = () => { const q = $('factFind').value.toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('.mf').forEach((g, i) => { let n = 0; g.querySelectorAll('.fact').forEach((x) => { const on = q.every((w) => x.dataset.t.includes(w)); x.style.display = on ? '' : 'none'; if (on) n++; }); g.style.display = !q.length || n ? '' : 'none'; g.open = q.length ? !!n : i === 0; }); };
+  const bad = () => toast('Not saved. Check your connection and try again.');
+  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again'; return; } try { await db.doc(`users/${uid}/brain/${b.dataset.f}`).delete(); b.closest('.fact').remove(); } catch (_) { toast('Not removed. Check your connection and try again.'); } }));
+  document.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = async () => { const box = b.closest('.fact').querySelector('.ft'), ta = box.querySelector('textarea');
+    if (!ta) { const t = box.querySelector('span').textContent; box.innerHTML = '<textarea rows="3" aria-label="Edit this memory"></textarea>'; box.firstChild.value = t; box.firstChild.focus(); b.textContent = 'Save'; return; }
+    const text = ta.value.trim().slice(0, 1000); if (!text) return toast('To remove it, use Forget.'); try { await db.doc(`users/${uid}/brain/${b.dataset.edit}`).update({ text }); box.innerHTML = '<span></span>'; box.firstChild.textContent = text; b.textContent = 'Edit'; toast('Saved.'); } catch (_) { bad(); } }));
+  document.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { try { await db.doc(`users/${uid}/brain/${b.dataset.pin}`).update({ rule: !b.dataset.on }); toast(b.dataset.on ? 'Now an ordinary fact.' : 'Now a rule.'); showBrain(); } catch (_) { bad(); } }));
 }
 $('brainBtn').onclick = showBrain; $('brainLine').onclick = showBrain;
 // CREW_KNOWS_V1: shared brain gets an "add facts" box (one fact per line) so a
@@ -471,8 +483,8 @@ showBrain = async function () {
   await _showBrainOld();
   const box = document.createElement('div');
   box.innerHTML = `<div style="margin:14px 0 6px;font-weight:700">Add facts</div>
-    <textarea id="factsIn" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:var(--field);color:inherit;border:1px solid var(--line)" placeholder="One fact per line. Every non-private agent reads these first."></textarea>
-    <button id="factsSave" style="margin-top:8px;padding:10px 16px;border-radius:10px;font-weight:700">Add to shared brain</button>`;
+    <textarea id="factsIn" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px;background:var(--field);color:inherit;border:1px solid var(--line)" placeholder="One fact per line. Jaxed files them for you."></textarea>
+    <button id="factsSave" style="margin-top:8px;padding:10px 16px;border-radius:10px;font-weight:700" class="btn ok">Add to memory</button>`;
   $('sheetIn').appendChild(box);
   $('factsSave').onclick = async () => {
     const lines = $('factsIn').value.split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean).slice(0, 100);
@@ -650,10 +662,10 @@ async function enablePush() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
 </script>
-<script src="/pages.js?v=3"></script>
+<script src="/pages.js?v=4"></script>
 <script src="/jaxed/photos.js?v=2"></script>
-<script src="/jaxed/files.js?v=2"></script>
-<link rel="stylesheet" href="/jaxed/home.css?v=2">
-<script src="/jaxed/home.js?v=1"></script>
+<script src="/jaxed/files.js?v=3"></script>
+<link rel="stylesheet" href="/jaxed/home.css?v=3">
+<script src="/jaxed/home.js?v=2"></script>
 </body>
 </html>

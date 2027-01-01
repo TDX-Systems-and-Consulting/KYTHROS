@@ -14,7 +14,7 @@ const accounts = require('./accounts');
 const { GOOGLE_TOOLS, googleToolsFor, gmailSend, addressList, replyInfo } = require('./google');
 const buffer = require('./buffer');
 const health = require('./health');
-const { SEARCH_MEMORY, SECRET, make: makeMemory } = require('./memory'); // MEMORY_V2
+const { SEARCH_MEMORY, READ_MEMORY, FORGET, ABOUT, subject, SECRET, make: makeMemory } = require('./memory'); // MEMORY_V2
 const files = require('./files');
 const { makePdf } = require('./pdf');
 const { JOB_TOOLS } = require('./jobs');
@@ -161,10 +161,12 @@ const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: 
 const WEB_FETCH = { type: 'web_fetch_20260309', name: 'web_fetch', max_uses: 4, max_content_tokens: 20000, allowed_callers: ['direct'], url_sources: { client_tool_results: { type: 'none' } } };
 const TOOLS = [
   SEARCH_MEMORY,
+  READ_MEMORY,
+  FORGET,
   {
     name: 'remember',
     description: 'Save a durable fact, decision or open item the user told you. scope "shared" puts it in the shared brain every agent reads; scope "notebook" keeps it in your own lane notebook. rule true makes it a standing rule every bot always follows.',
-    input_schema: { type: 'object', properties: { text: { type: 'string' }, scope: { type: 'string', enum: ['shared', 'notebook'] }, rule: { type: 'boolean' } }, required: ['text', 'scope'] },
+    input_schema: { type: 'object', properties: { text: { type: 'string' }, scope: { type: 'string', enum: ['shared', 'notebook'] }, rule: { type: 'boolean' }, about: { type: 'string', description: ABOUT } }, required: ['text', 'scope', 'about'] },
   },
   {
     name: 'handoff',
@@ -270,10 +272,10 @@ async function callClaude(apiKey, body, live) {
   try { res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, ...(live ? { 'accept-encoding': 'identity' } : {}), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify(live ? { ...body, stream: true } : body),
-  }); } catch (e) { const err = new Error(`Could not reach Claude: ${e.message}`); err.network = true; throw err; }
+    body: JSON.stringify(live ? { ...body, stream: true } : body), ...(live && live.signal ? { signal: live.signal } : {}),
+  }); } catch (e) { if (live && live.stopped && live.stopped()) throw Object.assign(new Error('stopped'), { stopped: true }); const err = new Error(`Could not reach Claude: ${e.message}`); err.network = true; throw err; }
   if (!res.ok) { const err = new Error(`Claude API ${res.status}: ${(await res.text()).slice(0, 300)}`); err.status = res.status; err.retryAfter = Number(res.headers && res.headers.get && res.headers.get('retry-after')) || 0; throw err; }
-  if (live && /event-stream/.test(String((res.headers && res.headers.get && res.headers.get('content-type')) || ''))) { try { return await chats.readStream(res, live.text, live.tool); } catch (e) { if (!e.status) e.network = true; throw e; } }
+  if (live && /event-stream/.test(String((res.headers && res.headers.get && res.headers.get('content-type')) || ''))) { try { return await chats.readStream(res, live.text, live.tool); } catch (e) { if (live.stopped && live.stopped()) throw Object.assign(new Error('stopped'), { stopped: true, partial: e.partial }); if (!e.status) e.network = true; throw e; } }
   return res.json();
 }
 
@@ -398,7 +400,7 @@ async function generateReply(uid, aid, { routine, handoff }) {
     const co = await login.crewCompany(uid).catch((e) => { logger.error('crew company', e.message); return null; });
     const project = chat && agent.project ? ((await db.doc(`users/${uid}/projects/${String(agent.project).replace(/[^A-Za-z0-9_-]/g, '')}`).get()).data() || null) : null;
     const ctx = { uid, email, who, chat, project: project ? agent.project : '', co, connected: googleOn, pages: new Map(), handoff };
-    await agentRef.update({ typing: true, typingAt: Date.now() });
+    await agentRef.update({ typing: true, typingAt: Date.now(), stop: false });
     if (routine && daily.isDaily({ ...routine, agentId: aid })) return dailyStudy(uid, aid, agent, { owner, who, routine });
 
     let spent = 0, deep = false, finalText = '';
@@ -475,7 +477,10 @@ ${roster}
 ## Standing rules from ${who} (always apply)
 ${mem.rules}
 
-## Shared brain (what the whole Crew knows about ${who})
+## Memory files (every saved fact is under one of these; open one with read_memory)
+${mem.files}
+
+## Shared brain (the newest of what the whole Crew knows about ${who})
 ${mem.brain}
 
 ## Your lane notebook
@@ -532,6 +537,7 @@ ${waiting || '(none)'}${crew}${attached}`;
         let resp;
         try { resp = await health.withRetry(() => callClaude(apiKey, request(), draft)); }
         catch (e) {
+          if (e.stopped) { if (e.partial) usage.cost += costOf(run.model, e.partial); spent = usage.cost; finalText = [finalText, draft.shown()].filter(Boolean).join('\n\n') || 'Stopped.'; break; }
           // Only before any work is done, so nothing runs twice.
           if (health.isOutOfCredits(e) || round !== 0 || !shouldFallBack(e.status, run.model)) throw e;
           logger.error('model refused, using the default model', run.model, e.message);
@@ -556,6 +562,7 @@ ${waiting || '(none)'}${crew}${attached}`;
         if (resp.stop_reason === 'max_tokens' && routine) throw unfinished('it ran out of room');
         if (resp.stop_reason === 'max_tokens') finalText = `${finalText ? finalText + '\n\n' : ''}(I ran out of room on this one. Say "keep going" and I'll finish.)`;
         if (resp.stop_reason !== 'tool_use' || !uses.length) break;
+        if (draft && draft.stopped()) { finalText = finalText || 'Stopped.'; break; } // nothing new starts after Stop
         const results = [];
         for (const u of uses) if (!finish.READS.has(u.name)) ctx.acted = true;
         for (const u of uses) results.push({ type: 'tool_result', tool_use_id: u.id, content: await runTool(uid, aid, agent, u, ctx) });
@@ -575,7 +582,8 @@ ${waiting || '(none)'}${crew}${attached}`;
         } catch (e) { logger.error('tidy', e.message); }
       }
       if (draft) await draft.end();
-      await db.collection(`users/${uid}/agents/${aid}/messages`).add({ role: 'assistant', text: finalText, at: FieldValue.serverTimestamp(), ...(routine ? { routine: routine.name } : {}), ...(handoff ? { fromHandoff: handoff.from || '' } : {}), ...(ctx.pages.size ? { pages: [...ctx.pages].slice(0, 5).map(([id, title]) => ({ id, title })) } : {}), ...((ctx.files || []).length ? { files: ctx.files.slice(0, 5) } : {}) });
+      const kept = !routine && !handoff && ctx.saved ? ctx.saved.slice(0, 8) : [];
+      const sent = await db.collection(`users/${uid}/agents/${aid}/messages`).add({ role: 'assistant', text: finalText, at: FieldValue.serverTimestamp(), ...(kept.length ? { kept } : {}), ...(routine ? { routine: routine.name } : {}), ...(handoff ? { fromHandoff: handoff.from || '' } : {}), ...(ctx.pages.size ? { pages: [...ctx.pages].slice(0, 5).map(([id, title]) => ({ id, title })) } : {}), ...((ctx.files || []).length ? { files: ctx.files.slice(0, 5) } : {}) });
       await agentRef.update({ typing: false, draft: '', doing: '', lastText: finalText.replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160), lastAt: FieldValue.serverTimestamp(), unread: FieldValue.increment(1) });
       const cost = usage.cost; // list price per model, in models.js
       await bill(uid, payer, cost);
@@ -583,10 +591,13 @@ ${waiting || '(none)'}${crew}${attached}`;
       await notify(uid, agent.name, finalText);
       if (chat && !agent.title) await nameChat(uid, agentRef, lastUser && lastUser.text, finalText);
       // The answer is already on screen. Now keep what the user just told us, unless the bot saved it itself.
-      if (!routine && !handoff && lastUser && !ctx.remembered) {
+      if (!routine && !handoff && lastUser && !ctx.remembered && !ctx.forgot) {
         const at = history.lastIndexOf(lastUser), prev = history.slice(0, at).reverse().find((m) => m.role === 'assistant' && !m.error);
-        await memory.learn(uid, aid, agent, { who, before: prev && prev.text, said: lastUser.text, answer: finalText, known: mem.known });
+        const got = await memory.learn(uid, aid, agent, { who, before: prev && prev.text, said: lastUser.text, answer: finalText, known: mem.known, subjects: mem.subjects });
+        // The screen shows a small "Saved to memory" under the answer.
+        if (got.length && sent && sent.id) await db.doc(`users/${uid}/agents/${aid}/messages/${sent.id}`).update({ kept: got }).catch(() => {});
       }
+      if (!routine && !handoff && owner) await memory.file(uid, aid, agent, mem);
       return { cost, deep };
     } catch (e) {
       logger.error('generateReply failed', e); if (draft) await draft.end();
@@ -763,9 +774,9 @@ async function runTool(uid, aid, agent, use, ctx) {
     if (SECRET.test(text)) return 'Not saved: that looks like a password, code, card or account number, and those are never kept in memory. Tell the user plainly.';
     // Private agents never write into the shared brain. A standing rule is always shared, so every bot follows it.
     const scope = agent.private ? 'notebook' : input.rule === true ? 'shared' : input.scope;
-    ctx.remembered = true;
-    if (scope === 'shared') await db.collection(`users/${uid}/brain`).add({ text, ...(input.rule === true ? { rule: true } : {}), by: aid, byName: agent.name, at: FieldValue.serverTimestamp() });
-    else await db.collection(`users/${uid}/notebooks/${aid}/notes`).add({ text, at: FieldValue.serverTimestamp() });
+    ctx.remembered = true; (ctx.saved = ctx.saved || []).push(text); const about = subject(input.about) ? { about: subject(input.about) } : {};
+    if (scope === 'shared') await db.collection(`users/${uid}/brain`).add({ text, ...about, ...(input.rule === true ? { rule: true } : {}), by: aid, byName: agent.name, at: FieldValue.serverTimestamp() });
+    else await db.collection(`users/${uid}/notebooks/${chats.notebookOf(aid, agent)}/notes`).add({ text, ...about, at: FieldValue.serverTimestamp() });
     await audit(uid, { agent: aid, type: 'remember', scope, text });
     return `Saved to ${scope === 'shared' ? (input.rule === true ? 'the standing rules every bot follows' : 'the shared brain') : 'your notebook'}.`;
   }
@@ -773,6 +784,8 @@ async function runTool(uid, aid, agent, use, ctx) {
     try { return await memory.search(uid, aid, agent, ctx.roster || [], input.query); }
     catch (e) { logger.error('search_memory', e.message); return 'Memory search failed just now. Tell the user plainly if this blocks the task.'; }
   }
+  if (use.name === 'read_memory') return memory.open(uid, aid, agent, input.subjects);
+  if (use.name === 'forget') { ctx.forgot = true; return memory.forget(uid, aid, agent, input.ids); }
   if (use.name === 'handoff') {
     const to = String(input.to_agent_id || '');
     const target = await db.doc(`users/${uid}/agents/${to}`).get();

@@ -72,3 +72,25 @@ test('home numbers: owed money, my to-dos, pipeline; drafts, voids, closed jobs 
   assert.equal(b.active, 2); assert.equal(b.running, 1); assert.equal(b.owedTotal, 1200); assert.deepEqual(b.owed.map((x) => [x.job, x.owed]), [['Pat', 1000], ['Lee', 200]]); assert.equal(b.todoCount, 2); assert.equal(b.overdue, 1); assert.equal(b.todos[0].text, 'Call Pat'); assert.deepEqual(b.pipeline, { stages: [{ stage: 'Hipshot Sent', n: 1, sum: 90000 }], n: 1, sum: 90000 }); assert.equal(b.missed, 0);
   await assert.rejects(S.homeBoard({}), /Sign in/); const out = await S.homeBoard({ auth: { uid: 'm' } }); assert.equal(out.connected, false); assert.ok(!out.work);
 });
+test('remember in one Jaxed chat is there in the next one, filed under its subject', async () => {
+  await chat('jx-1'); await chat('jx-2'); let m = await talk('jx-1', 'remember the cabinet guy is Lou', [use('remember', { text: 'The cabinet guy is Lou.', scope: 'notebook', about: 'Cabinets' }), say('Saved.')]); assert.deepEqual(m.kept, ['The cabinet guy is Lou.']);
+  await talk('jx-2', 'who does cabinets?', [use('read_memory', { subjects: ['Cabinets'] }), say('Lou')]); assert.match(sys(), /## Memory files[^\n]*\n[^\n]*Cabinets \(1\)/); assert.match(result(), /The cabinet guy is Lou/);
+});
+test('the screen is told what was saved, and loose facts get filed', async () => {
+  const B = (id) => db.doc('users/t/brain/' + id); for (const i of [1, 2, 3]) await B('f' + i).set({ text: `Loose fact ${i}`, at: i }); await chat('jx-1'); facts = [{ text: 'Pat starts February 16, 2027.', about: 'Maple job', kind: 'fact', where: 'shared' }];
+  const f0 = global.fetch; global.fetch = async (u, o) => { const b = JSON.parse(o.body); return (b.tools || []).some((t) => t.name === 'file_facts') ? json([{ type: 'tool_use', name: 'file_facts', input: { items: [{ id: 'f1', about: 'Tools' }, { id: 'f2', about: 'Tools' }, { id: 'nope', about: 'x' }] } }]) : f0(u, o); };
+  try { await talk('jx-1', 'Pat starts February 16 on the Maple job', [say('Got it.')]); } finally { global.fetch = f0; }
+  assert.deepEqual((await msgs('jx-1')).at(-1).kept, ['Pat starts February 16, 2027.']); assert.equal((await B('f1').get()).data().about, 'Tools'); assert.equal((await B('nope').get()).exists, false); await talk('jx-1', 'hello again there'); assert.match(sys(), /Tools \(2\)/); assert.match(sys(), /Maple job \(1\)/);
+});
+test('forget deletes the fact and its older wordings, saves nothing new, and a separate project cannot touch shared memory', async () => {
+  const B = (id) => db.doc('users/t/brain/' + id); await B('new').set({ text: 'Lou quit.', at: 2 }); await B('old').set({ text: 'Lou works here.', at: 1, replacedBy: 'new' }); await B('keep').set({ text: 'Dana is hired.', at: 3 }); await chat('jx-1'); await chat('jx-p', { project: 'p2', private: true });
+  await talk('jx-p', 'forget Lou', [use('forget', { ids: ['new'] }), say('no')]); assert.equal((await B('new').get()).exists, true); facts = [{ text: 'Sam asked to forget Lou.', about: 'Lou', kind: 'fact', where: 'shared' }];
+  await talk('jx-1', 'forget what I said about Lou', [use('forget', { ids: ['new', '../../x'] }), say('Gone.')]); assert.match(result(), /Deleted for good:\n- Lou quit/); const left = (await db.collection('users/t/brain').get()).docs.map((d) => d.data().text); assert.deepEqual(left, ['Dana is hired.']);
+});
+test('Stop cuts the answer off, keeps what was written, and starts nothing new', async () => {
+  await chat('jx-1'); const slow = (b, o) => ({ ok: true, status: 200, headers: { get: (h) => (/content-type/i.test(h) ? 'text/event-stream' : null) }, body: (async function* () { const e = (x) => Buffer.from(`data: ${JSON.stringify(x)}\n\n`);
+    yield e({ type: 'message_start', message: { id: 'm', usage: { input_tokens: 100 } } }); yield e({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); yield e({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'First part' } });
+    await A('jx-1').update({ stop: true }); await new Promise((r) => setTimeout(r, 1400)); throw new Error('aborted'); })() });
+  const m = await talk('jx-1', 'write a long one', [slow, say('never sent')]); assert.equal(m.text, 'First part'); assert.ok(!m.error); assert.equal(plan.length, 1, 'no retry'); const d = (await A('jx-1').get()).data(); assert.equal(d.typing, false); assert.equal(d.draft, ''); assert.ok((await db.doc('users/t').get()).data().usage);
+  assert.equal((await talk('jx-1', 'go again please', [say('second')])).text, 'second', 'the next message is not stopped');
+});

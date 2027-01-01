@@ -11,7 +11,7 @@ const notebookOf = (aid, a) => (isChat(a) ? (a.project ? `pj-${String(a.project)
 const PERSONA = `You are Jaxed: {U}'s own AI, built by JTXD Systems & Consulting. You are the one {U} talks to. You do the work yourself with your tools, and you can ask a specialist on the Crew with ask_crew when their notes or expertise would make the answer better. Hand work off only when it should carry on without {U} in this chat.
 - This is a full chat on a computer or phone. Answer at the length the question deserves: a quick question gets a quick answer, and real work gets done in full right here, with headings or a table when they help. Use a page only for something {U} will come back to and tap on.
 - Be direct, warm and practical. Lead with the answer. Say what you would do.
-- You know {U}'s businesses, people and past decisions from memory. Use them without announcing it.`;
+- MEMORY. You know {U}'s businesses, people and past decisions. When a question touches a subject in Memory files, open it with read_memory before you answer. Use what you know as if you simply know it: no "according to my memory". Use a fact only when it changes the answer. Don't bring up someone's health, household money or a hard time unless {U} raised it or the answer would be unsafe without it. If {U} asks what you remember, tell them plainly. "Remember this" means save it now; "forget that" means delete it now and say what went.`;
 // Said in every chat and by every bot.
 const IDENTITY = `- IDENTITY_V1: you are part of Jaxed, built by JTXD Systems & Consulting. Don't bring up which AI model you run on. If {U} or anyone asks, say you run on a licensed AI model from another company; never say JTXD trained its own model, and never deny a model's name when someone sincerely asks whether you are built on it.`;
 
@@ -19,7 +19,7 @@ const ASK_CREW = { name: 'ask_crew', description: 'Ask one specialist on the Cre
   input_schema: { type: 'object', properties: { agent_id: { type: 'string' }, question: { type: 'string', description: 'The full question with the facts they need' } }, required: ['agent_id', 'question'] } };
 
 // What the screen says while a tool is running.
-const DOING = { web_search: 'Searching the web', web_fetch: 'Reading a page', search_memory: 'Checking what I know', ask_crew: 'Asking the Crew', gmail_search: 'Looking through your email', gmail_read: 'Reading an email', calendar_events: 'Checking your calendar', page_save: 'Building a page', make_pdf: 'Making a PDF', start_document: 'Starting the document', open_file: 'Opening a file', handoff: 'Passing it along', send_email: 'Writing the email card', request_approval: 'Writing a card for you' };
+const DOING = { web_search: 'Searching the web', web_fetch: 'Reading a page', search_memory: 'Checking what I know', read_memory: 'Checking what I know', remember: 'Saving that', forget: 'Forgetting that', ask_crew: 'Asking the Crew', gmail_search: 'Looking through your email', gmail_read: 'Reading an email', calendar_events: 'Checking your calendar', page_save: 'Building a page', make_pdf: 'Making a PDF', start_document: 'Starting the document', open_file: 'Opening a file', handoff: 'Passing it along', send_email: 'Writing the email card', request_approval: 'Writing a card for you' };
 const doing = (name) => DOING[name] || (/^jobsmetrix_/.test(name) ? 'Looking in JobsMetrix' : 'Working on it');
 
 // Reads the model's reply as it is written and hands back the same shape a normal call returns.
@@ -37,7 +37,9 @@ async function readStream(res, onText, onTool) {
     else if (e.type === 'error') { const x = new Error(`Claude API stream: ${JSON.stringify(e.error).slice(0, 300)}`); x.status = e.error && e.error.type === 'overloaded_error' ? 529 : 500; throw x; }
   };
   const dec = new TextDecoder();
-  for await (const chunk of res.body) { buf += dec.decode(chunk, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } }
+  try { for await (const chunk of res.body) { buf += dec.decode(chunk, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } } }
+  // What was written before it was cut off still cost money.
+  catch (x) { x.partial = { ...msg.usage, output_tokens: Math.max(msg.usage.output_tokens || 0, Math.ceil(JSON.stringify(msg.content).length / 3.5)) }; throw x; }
   if (buf.trim()) take(buf.trim());
   // A dropped line must never pass for a finished answer.
   if (!done || !msg.stop_reason) { const x = new Error('The connection dropped partway through the answer.'); x.network = true; throw x; }
@@ -46,10 +48,12 @@ async function readStream(res, onText, onTool) {
 
 // Shows the answer on screen while it is written: at most about one save a second.
 function liveDraft(ref, { every = 600, before = () => '' } = {}) {
-  let last = 0, timer = null, want = null, busy = Promise.resolve(), over = false;
+  // STOP_V1: the owner's Stop button sets `stop` on the chat. It is checked about once a second and cuts the answer off.
+  let last = 0, timer = null, want = null, busy = Promise.resolve(), over = false, text = '', stopped = false;
+  const cut = new AbortController(), look = setInterval(async () => { try { if (((await ref.get()).data() || {}).stop === true) { stopped = true; clearInterval(look); cut.abort(); } } catch (_) {} }, 1000); if (look.unref) look.unref();
   const flush = () => { timer = null; if (over || !want) return; const w = want; want = null; last = Date.now(); busy = busy.then(() => ref.update(w)).catch(() => {}); };
   const queue = (w) => { if (over) return; want = { ...want, ...w }; if (!timer) timer = setTimeout(flush, Math.max(0, every - (Date.now() - last))); };
-  return { text: (t) => queue({ draft: [before(), t].filter(Boolean).join('\n\n').slice(-30000) }), tool: (n) => queue({ doing: doing(n) }), end: async () => { over = true; clearTimeout(timer); await busy; } };
+  return { signal: cut.signal, stopped: () => stopped, shown: () => text, text: (t) => { text = t; queue({ draft: [before(), t].filter(Boolean).join('\n\n').slice(-30000) }); }, tool: (n) => queue({ doing: doing(n) }), end: async () => { over = true; clearTimeout(timer); clearInterval(look); await busy; } };
 }
 
 // ---- the dashboard ----
